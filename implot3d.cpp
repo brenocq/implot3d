@@ -25,6 +25,7 @@
 // [SECTION] Setup Utils
 // [SECTION] Miscellaneous
 // [SECTION] Styles
+// [SECTION] Input Mapping
 // [SECTION] Colormaps
 // [SECTION] Context Utils
 // [SECTION] Style Utils
@@ -36,6 +37,7 @@
 // [SECTION] ImPlot3DAxis
 // [SECTION] ImPlot3DPlot
 // [SECTION] ImPlot3DStyle
+// [SECTION] ImPlot3DInputMap
 // [SECTION] Metrics
 // [SECTION] Obsolete API
 
@@ -2136,6 +2138,7 @@ void HandleInput(ImPlot3DPlot& plot) {
     if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoInputs))
         return;
 
+    ImPlot3DContext& gp = *GImPlot3D;
     ImGuiIO& IO = ImGui::GetIO();
 
     // clang-format off
@@ -2152,7 +2155,7 @@ void HandleInput(ImPlot3DPlot& plot) {
 #endif
 
     // State
-    const ImVec2 rot_drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
+    const ImVec2 rot_drag = ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) ? ImGui::GetMouseDragDelta(gp.InputMap.Rotate) : ImVec2(0, 0);
     const bool rotating = ImLengthSqr(rot_drag) > MOUSE_CURSOR_DRAG_THRESHOLD;
     const bool axis_equal = ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
     const bool allow_rotate = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoRotate);
@@ -2178,7 +2181,8 @@ void HandleInput(ImPlot3DPlot& plot) {
     }
 
     // If the user is no longer pressing the translation/zoom buttons, set axes as not held
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDown(ImGuiMouseButton_Middle)) {
+    if (!(ImHasFlag(IO.KeyMods, gp.InputMap.PanMod) && ImGui::IsMouseDown(gp.InputMap.Pan)) &&
+        !(ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod) && ImGui::IsMouseDown(ImGuiMouseButton_Middle))) {
         for (int i = 0; i < 3; i++)
             plot.Axes[i].Held = false;
     }
@@ -2264,7 +2268,8 @@ void HandleInput(ImPlot3DPlot& plot) {
     // AUTO FIT -------------------------------------------------------------------
 
     // Handle translation/zoom fit with double click
-    if (plot_clicked && (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle)) &&
+    if (plot_clicked && (ImGui::IsMouseDoubleClicked(gp.InputMap.Fit) ||
+                         (ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle))) &&
         (allow_pan && allow_zoom)) {
         plot.FitThisFrame = true;
         for (int i = 0; i < 3; i++)
@@ -2278,10 +2283,14 @@ void HandleInput(ImPlot3DPlot& plot) {
             plot.Axes[i].FitThisFrame = true;
         }
 
+    // cancel due to DND activity
+    if (GImGui->DragDropActive || ImHasFlag(IO.KeyMods, gp.InputMap.OverrideMod))
+        return;
+
     // TRANSLATION -------------------------------------------------------------------
 
     // Handle translation with right mouse button
-    if (plot.Held && ImGui::IsMouseDown(ImGuiMouseButton_Left) && allow_pan) {
+    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.PanMod) && ImGui::IsMouseDown(gp.InputMap.Pan) && allow_pan) {
         ImVec2 delta(IO.MouseDelta.x, IO.MouseDelta.y);
 
         if (plot.Axes[0].Hovered && plot.Axes[1].Hovered && plot.Axes[2].Hovered) {
@@ -2396,7 +2405,8 @@ void HandleInput(ImPlot3DPlot& plot) {
     // ROTATION -------------------------------------------------------------------
 
     // Handle reset rotation with left mouse double click
-    if (plot.Held && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Right) && !plot.IsRotationLocked() && allow_rotate) {
+    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDoubleClicked(gp.InputMap.ResetRotate) &&
+        !plot.IsRotationLocked() && allow_rotate) {
         plot.RotationAnimationEnd = plot.Rotation;
 
         // Calculate rotation to align the z-axis with the camera direction
@@ -2457,7 +2467,8 @@ void HandleInput(ImPlot3DPlot& plot) {
     }
 
     // Handle rotation with left mouse dragging
-    if (plot.Held && ImGui::IsMouseDown(ImGuiMouseButton_Right) && !plot.IsRotationLocked() && allow_rotate) {
+    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDown(gp.InputMap.Rotate) && !plot.IsRotationLocked() &&
+        allow_rotate) {
         ImVec2 delta(IO.MouseDelta.x, IO.MouseDelta.y);
 
         // Map delta to rotation angles (in radians)
@@ -2486,10 +2497,11 @@ void HandleInput(ImPlot3DPlot& plot) {
     // ZOOM -------------------------------------------------------------------
 
     // Handle zoom with mouse wheel
-    if (plot.Hovered && allow_zoom) {
+    if (plot.Hovered && allow_zoom && ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod)) {
         ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, plot.ID);
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || IO.MouseWheel != 0.0f) {
-            float delta = ImGui::IsMouseDown(ImGuiMouseButton_Middle) ? (-0.01f * IO.MouseDelta.y) : (-0.1f * IO.MouseWheel);
+        const bool middle_mouse_button_down = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+        if (middle_mouse_button_down || IO.MouseWheel != 0.0f) {
+            float delta = middle_mouse_button_down ? (-0.01f * IO.MouseDelta.y) : (-gp.InputMap.ZoomRate * IO.MouseWheel);
             float zoom_rate = delta; // Positive = zoom in, negative = zoom out
 
             // For transforms like log scale, we use the approach from ImPlot:
@@ -2587,14 +2599,14 @@ void HandleInput(ImPlot3DPlot& plot) {
     const bool legend_hovered = plot.Items.Legend.Hovered;
 
     // Handle context click with right mouse button
-    if ((plot.Held || legend_hovered) && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
+    if ((plot.Held || legend_hovered) && ImGui::IsMouseClicked(gp.InputMap.Menu) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
         plot.ContextClick = true;
-    if (rotating || (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Right) && allow_rotate))
+    if (rotating || (ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDoubleClicked(gp.InputMap.Rotate) && allow_rotate))
         plot.ContextClick = false;
 
     // Handle context menu (should not happen if it is not a double click action)
-    bool not_double_click = allow_rotate ? (float)(ImGui::GetTime() - IO.MouseClickedTime[ImGuiMouseButton_Right]) > IO.MouseDoubleClickTime : true;
-    if ((plot.Hovered || legend_hovered) && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+    bool not_double_click = allow_rotate ? (float)(ImGui::GetTime() - IO.MouseClickedTime[gp.InputMap.Menu]) > IO.MouseDoubleClickTime : true;
+    if ((plot.Hovered || legend_hovered) && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(gp.InputMap.Menu)) {
         plot.ContextClick = false;
         plot.OpenContextThisFrame = true;
     }
@@ -2827,6 +2839,30 @@ void PopStyleVar(int count) {
         gp.StyleModifiers.pop_back();
         count--;
     }
+}
+
+//-----------------------------------------------------------------------------
+// [Section] Input Mapping
+//-----------------------------------------------------------------------------
+
+ImPlot3DInputMap& GetInputMap() {
+    IMPLOT3D_CHECK_CTX();
+    ImPlot3DContext& gp = *GImPlot3D;
+    return gp.InputMap;
+}
+
+void MapInputDefault(ImPlot3DInputMap* dst) {
+    ImPlot3DInputMap& map = dst ? *dst : GetInputMap();
+    map.Pan = ImGuiMouseButton_Left;
+    map.PanMod = ImGuiMod_None;
+    map.Fit = ImGuiMouseButton_Left;
+    map.ResetRotate = ImGuiMouseButton_Right;
+    map.Rotate = ImGuiMouseButton_Right;
+    map.RotateMod = ImGuiMod_None;
+    map.Menu = ImGuiMouseButton_Right;
+    map.OverrideMod = ImGuiMod_Ctrl;
+    map.ZoomMod = ImGuiMod_None;
+    map.ZoomRate = 0.1f;
 }
 
 //------------------------------------------------------------------------------
@@ -3560,6 +3596,12 @@ ImPlot3DStyle::ImPlot3DStyle() {
     LabelPadding = ImVec2(5, 5);
     ViewScaleFactor = 1.0f;
 };
+
+//-----------------------------------------------------------------------------
+// [SECTION] ImPlot3DInputMap
+//-----------------------------------------------------------------------------
+
+ImPlot3DInputMap::ImPlot3DInputMap() { ImPlot3D::MapInputDefault(this); }
 
 //-----------------------------------------------------------------------------
 // [SECTION] Metrics
