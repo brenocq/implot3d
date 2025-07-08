@@ -458,6 +458,7 @@ struct ImPlot3DContext {
     bool NextItemAutoLine;          // The current item's spec left LineColor automatic (mesh lines are drawn only for explicit colors)
     bool NextItemAutoFill;          // The current item's spec left FillColor automatic (surfaces then fill from the colormap)
     ImPlot3DStyle Style;
+    ImPlot3DInputMap InputMap;
     ImVector<ImGuiStyleMod> StyleModifiers;
 };
 
