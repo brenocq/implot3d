@@ -111,8 +111,6 @@ enum ImPlot3DStyleVar_ {
     // Plot style
     ImPlot3DStyleVar_PlotDefaultSize, // ImVec2, default size used when ImVec2(0,0) is passed to BeginPlot
     ImPlot3DStyleVar_PlotMinSize,     // ImVec2, minimum size plot frame can be when shrunk
-    ImPlot3DStyleVar_PlotPadding,     // ImVec2, padding between widget frame and plot area, labels, or outside legends (i.e. main padding)
-    ImPlot3DStyleVar_LabelPadding,    // ImVec2, padding between axes labels, tick labels, and plot edge
     ImPlot3DStyleVar_ViewScaleFactor, // float, scale factor for 3D view, you can use it to make the whole plot larger or smaller
     ImPlot3DStyleVar_COUNT
 };
@@ -720,8 +718,6 @@ struct ImPlot3DStyle {
     // Plot style
     ImVec2 PlotDefaultSize; // Default size used when ImVec2(0,0) is passed to BeginPlot
     ImVec2 PlotMinSize;     // Minimum size plot frame can be when shrunk
-    ImVec2 PlotPadding;     // Padding between widget frame and plot area
-    ImVec2 LabelPadding;    // Padding between axes labels, tick labels, and plot edge
     float ViewScaleFactor;  // Scale factor for 3D view
     // Constructor
     IMPLOT3D_API ImPlot3DStyle();

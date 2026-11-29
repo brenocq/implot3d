@@ -182,6 +182,7 @@ ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlotProp_LineWeight, 2.0f, ImPl
 - `ImPlot3DLegendFlags_XXX` -> `ImPlotLegendFlags_XXX`; `ImPlot3D::SetupLegend` takes `ImPlotLocation` and `ImPlotLegendFlags`
 - `ImPlotLegendFlags_Horizontal` is `1 << 5` (was `1 << 2`): use the names, never the numbers
 - Removed: `ImPlot3DStyle::LegendPadding` / `LegendInnerPadding` / `LegendSpacing` -> `ImPlot::GetStyle().XXX`
+- Removed: `ImPlot3DStyle::PlotPadding` / `LabelPadding` and `ImPlot3DStyleVar_PlotPadding` / `LabelPadding` -> `ImPlot::GetStyle().XXX` and `ImPlotStyleVar_XXX`
 - New in 3D: `ImPlotLegendFlags_Outside` / `Sort` / `Reverse` / `NoMenus` and ImPlot's right-click legend menu
 
 ```cpp
