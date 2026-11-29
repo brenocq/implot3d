@@ -110,6 +110,9 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
                          ImPlot::GetStyle().LegendPadding = ImVec2(5, 5);
                          ```
+- 2026/11/29 (0.6) - PlotPadding and LabelPadding are now ImPlot's. ImPlot3DStyle::PlotPadding/LabelPadding and
+                     ImPlot3DStyleVar_PlotPadding/LabelPadding were removed: use ImPlot::GetStyle().PlotPadding/LabelPadding and
+                     ImPlotStyleVar_PlotPadding/LabelPadding (same defaults).
 - 2026/11/29 (0.6) - Axis scales, formatters, transforms and the ticker are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
                      ImPlot3DScale -> ImPlotScale, ImPlot3DScale_Linear/Log10/SymLog -> ImPlotScale_Linear/Log10/SymLog (Log10 was 1 and is now 2,
                      SymLog was 2 and is now 3: rebuild or use the names, never the numbers; ImPlotScale_Time asserts on a 3D axis),
@@ -1622,7 +1625,7 @@ void EndPlot() {
     // Render legend (ImPlot's, laid out inside the plot area or, with ImPlotLegendFlags_Outside, in the frame)
     if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0) {
         const ImPlotStyle& ip_style = ImPlot::GetStyle();
-        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.FrameRect, ip_style.LegendPadding, gp.Style.PlotPadding,
+        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.FrameRect, ip_style.LegendPadding, ip_style.PlotPadding,
                                                            ip_style.LegendInnerPadding, ip_style.LegendSpacing, ImPlot::GetStyleColorU32(ImPlotCol_LegendBg),
                                                            ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder), *ImGui::GetWindowDrawList());
         // Open the legend context menu (the plot's own menu does not open when the legend is hovered, see HandleInput)
@@ -2656,7 +2659,7 @@ void SetupLock() {
     draw_list->AddRectFilled(plot.FrameRect.Min, plot.FrameRect.Max, f_bg_color);
 
     // Compute canvas/canvas rectangle
-    plot.CanvasRect = ImRect(plot.FrameRect.Min + gp.Style.PlotPadding, plot.FrameRect.Max - gp.Style.PlotPadding);
+    plot.CanvasRect = ImRect(plot.FrameRect.Min + ImPlot::GetStyle().PlotPadding, plot.FrameRect.Max - ImPlot::GetStyle().PlotPadding);
 
     // Outside legend adjustments (same as ImPlot's: make room for the legend of the previous frame, it is reset below)
     ImPlotLegend& legend = plot.Items.Legend;
@@ -2718,7 +2721,7 @@ void SetupLock() {
         ImU32 col = ImPlot::GetStyleColorU32(ImPlotCol_TitleText);
         ImVec2 top_center = ImVec2(plot.FrameRect.GetCenter().x, plot.CanvasRect.Min.y);
         AddTextCentered(draw_list, top_center, col, plot.GetTitle());
-        plot.PlotRect.Min.y += ImGui::GetTextLineHeight() + gp.Style.LabelPadding.y;
+        plot.PlotRect.Min.y += ImGui::GetTextLineHeight() + ImPlot::GetStyle().LabelPadding.y;
     }
 
     // Handle animation
@@ -2765,8 +2768,6 @@ static const ImPlot3DStyleVarInfo GPlot3DStyleVarInfo[] = {
     // Plot style
     {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, PlotDefaultSize)}, // ImPlot3DStyleVar_PlotDefaultSize
     {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, PlotMinSize)},     // ImPlot3DStyleVar_PlotMinSize
-    {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, PlotPadding)},     // ImPlot3DStyleVar_PlotPadding
-    {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, LabelPadding)},    // ImPlot3DStyleVar_LabelPadding
     {ImGuiDataType_Float, 1, (ImU32)offsetof(ImPlot3DStyle, ViewScaleFactor)}, // ImPlot3DStyleVar_ViewScaleFactor
 };
 
@@ -3591,8 +3592,6 @@ ImPlot3DStyle::ImPlot3DStyle() {
     // Plot style
     PlotDefaultSize = ImVec2(400, 400);
     PlotMinSize = ImVec2(200, 200);
-    PlotPadding = ImVec2(10, 10);
-    LabelPadding = ImVec2(5, 5);
     ViewScaleFactor = 1.0f;
 };
 

@@ -2116,7 +2116,7 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
 
     ImGui::Spacing();
     if (ImGui::CollapsingHeader("3D", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::PushID("ImPlot3DStyle"); // PlotPadding and LabelPadding have the same labels as ImPlot's
+        ImGui::PushID("ImPlot3DStyle");
         if (ImGui::Button("Save Ref"))
             *ref = ref_saved_style = style;
         ImGui::SameLine();
@@ -2126,8 +2126,6 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
         HelpMarker("Save/Revert the 3D variables in local non-persistent storage. Colors, colormaps and legend are ImPlot's, above.");
         ImGui::SliderFloat2("PlotDefaultSize", (float*)&style.PlotDefaultSize, 0.0f, 1000, "%.0f");
         ImGui::SliderFloat2("PlotMinSize", (float*)&style.PlotMinSize, 0.0f, 300, "%.0f");
-        ImGui::SliderFloat2("PlotPadding", (float*)&style.PlotPadding, 0.0f, 20.0f, "%.0f");
-        ImGui::SliderFloat2("LabelPadding", (float*)&style.LabelPadding, 0.0f, 20.0f, "%.0f");
         ImGui::SliderFloat("ViewScaleFactor", (float*)&style.ViewScaleFactor, 0.1f, 2.0f, "%.2f");
         ImGui::TextDisabled("3D plots use these sizes, not ImPlot's PlotDefaultSize/PlotMinSize above.");
         ImGui::PopID();
@@ -2238,10 +2236,9 @@ void StyleSeaborn() {
     colors[ImPlotCol_AxisText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
     colors[ImPlotCol_AxisGrid] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
 
-    style.PlotPadding = ImVec2(12, 12);
-    style.LabelPadding = ImVec2(5, 5);
     ImPlot::GetStyle().LegendPadding = ImVec2(5, 5);
     style.PlotMinSize = ImVec2(300, 225);
+    ImPlot::GetStyle().PlotPadding = ImVec2(12, 12);
 }
 
 } // namespace MyImPlot3D
