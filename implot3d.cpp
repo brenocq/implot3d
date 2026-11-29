@@ -67,6 +67,20 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          ImPlot::DestroyContext();
                          ImGui::DestroyContext();
                          ```
+- 2026/11/29 (0.6) - Colormaps and style colors are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
+                     ImPlot3DColormap_XXX -> ImPlotColormap_XXX, ImPlot3D::AddColormap/GetColormapCount/GetColormapName/GetColormapIndex/
+                     PushColormap/PopColormap/GetColormapSize/GetColormapColor/SampleColormap/ShowColormapSelector -> ImPlot::XXX,
+                     ImPlot3DCol_XXX -> ImPlotCol_XXX, ImPlot3D::PushStyleColor/PopStyleColor/GetStyleColorVec4/GetStyleColorU32/
+                     StyleColorsAuto/Dark/Light/Classic/ShowStyleSelector -> ImPlot::XXX, ImPlot3DStyle::Colors/GetColor/SetColor
+                     -> ImPlot::GetStyle().Colors, ImPlot3DStyle::Colormap -> ImPlot::GetStyle().Colormap.
+                         ```cpp
+                         // Before
+                         ImPlot3D::PushColormap(ImPlot3DColormap_Viridis);
+                         ImPlot3D::PushStyleColor(ImPlot3DCol_PlotBg, ImVec4(0, 0, 0, 1));
+                         // After
+                         ImPlot::PushColormap(ImPlotColormap_Viridis);
+                         ImPlot::PushStyleColor(ImPlotCol_PlotBg, ImVec4(0, 0, 0, 1));
+                         ```
 - 2026/04/04 (0.4) - PlotMesh signature changed: the ImPlot3DPoint* overload is deprecated and will be removed in v1.0.
                      A new overload accepting separate coordinate arrays (vtx_xs, vtx_ys, vtx_zs) was added, matching
                      the pattern of PlotLine/PlotScatter/PlotTriangle and supporting Spec.Offset and Spec.Stride.
@@ -336,16 +350,16 @@ static const char* GetShortLegendLocationName(ImPlot3DLocation loc) {
 ImVec2 GetLocationPos(const ImRect& outer_rect, const ImVec2& inner_size, ImPlot3DLocation loc, const ImVec2& pad) {
     ImVec2 pos;
     // Legend x coordinate
-    if (ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_West) && !ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_East))
+    if (ImHasFlag(loc, ImPlot3DLocation_West) && !ImHasFlag(loc, ImPlot3DLocation_East))
         pos.x = outer_rect.Min.x + pad.x;
-    else if (!ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_West) && ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_East))
+    else if (!ImHasFlag(loc, ImPlot3DLocation_West) && ImHasFlag(loc, ImPlot3DLocation_East))
         pos.x = outer_rect.Max.x - pad.x - inner_size.x;
     else
         pos.x = outer_rect.GetCenter().x - inner_size.x * 0.5f;
     // Legend y coordinate
-    if (ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_North) && !ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_South))
+    if (ImHasFlag(loc, ImPlot3DLocation_North) && !ImHasFlag(loc, ImPlot3DLocation_South))
         pos.y = outer_rect.Min.y + pad.y;
-    else if (!ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_North) && ImPlot3D::ImHasFlag(loc, ImPlot3DLocation_South))
+    else if (!ImHasFlag(loc, ImPlot3DLocation_North) && ImHasFlag(loc, ImPlot3DLocation_South))
         pos.y = outer_rect.Max.y - pad.y - inner_size.y;
     else
         pos.y = outer_rect.GetCenter().y - inner_size.y * 0.5f;
@@ -400,7 +414,7 @@ void ShowLegendEntries(ImPlot3DItemGroup& items, const ImRect& legend_bb, const 
     const float txt_ht = ImGui::GetTextLineHeight();
     const float icon_size = txt_ht;
     const float icon_shrink = 2;
-    ImU32 col_txt = GetStyleColorU32(ImPlot3DCol_LegendText);
+    ImU32 col_txt = ImPlot::GetStyleColorU32(ImPlotCol_LegendText);
     ImU32 col_txt_dis = ImAlphaU32(col_txt, 0.25f);
     float sum_label_width = 0;
 
@@ -432,14 +446,14 @@ void ShowLegendEntries(ImPlot3DItemGroup& items, const ImRect& legend_bb, const 
 
         bool item_hov = false;
         bool item_hld = false;
-        bool item_clk = ImPlot3D::ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoButtons)
+        bool item_clk = ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoButtons)
                             ? false
                             : ImGui::ButtonBehavior(button_bb, item->ID, &item_hov, &item_hld);
 
         if (item_clk)
             item->Show = !item->Show;
 
-        const bool hovering = item_hov && !ImPlot3D::ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoHighlightItem);
+        const bool hovering = item_hov && !ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoHighlightItem);
 
         if (hovering) {
             item->LegendHovered = true;
@@ -467,7 +481,7 @@ void ShowLegendEntries(ImPlot3DItemGroup& items, const ImRect& legend_bb, const 
 void RenderLegend() {
     ImPlot3DContext& gp = *GImPlot3D;
     ImPlot3DPlot& plot = *gp.CurrentPlot;
-    if (ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) || plot.Items.GetLegendCount() == 0)
+    if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) || plot.Items.GetLegendCount() == 0)
         return;
     ImGuiContext& g = *GImGui;
     ImGuiWindow* window = g.CurrentWindow;
@@ -475,7 +489,7 @@ void RenderLegend() {
     const ImGuiIO& IO = ImGui::GetIO();
 
     ImPlot3DLegend& legend = plot.Items.Legend;
-    const bool legend_horz = ImPlot3D::ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal);
+    const bool legend_horz = ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal);
     const ImVec2 legend_size = CalcLegendSize(plot.Items, gp.Style.LegendInnerPadding, gp.Style.LegendSpacing, !legend_horz);
     const ImVec2 legend_pos = GetLocationPos(plot.PlotRect, legend_size, legend.Location, gp.Style.LegendPadding);
     legend.Rect = ImRect(legend_pos, legend_pos + legend_size);
@@ -520,8 +534,8 @@ void RenderLegend() {
     }
 
     // Render background and entries (clipped to the clamped rect to hide scrolled-off overflow)
-    ImU32 col_bg = GetStyleColorU32(ImPlot3DCol_LegendBg);
-    ImU32 col_bd = GetStyleColorU32(ImPlot3DCol_LegendBorder);
+    ImU32 col_bg = ImPlot::GetStyleColorU32(ImPlotCol_LegendBg);
+    ImU32 col_bd = ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder);
     ImGui::PushClipRect(legend.RectClamped.Min, legend.RectClamped.Max, true);
     draw_list->AddRectFilled(legend.RectClamped.Min, legend.RectClamped.Max, col_bg);
     ShowLegendEntries(plot.Items, legend.Rect, gp.Style.LegendInnerPadding, gp.Style.LegendSpacing, !legend_horz, *draw_list);
@@ -536,7 +550,7 @@ void RenderLegend() {
 void RenderMousePos() {
     ImPlot3DContext& gp = *GImPlot3D;
     ImPlot3DPlot& plot = *gp.CurrentPlot;
-    if (ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_NoMouseText))
+    if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoMouseText))
         return;
 
     ImVec2 mouse_pos = ImGui::GetMousePos();
@@ -563,7 +577,7 @@ void RenderMousePos() {
         // TODO custom location/padding
         const ImVec2 pos = GetLocationPos(plot.PlotRect, size, ImPlot3DLocation_SouthEast, ImVec2(10, 10));
         ImDrawList& draw_list = *ImGui::GetWindowDrawList();
-        draw_list.AddText(pos, GetStyleColorU32(ImPlot3DCol_InlayText), builder.c_str());
+        draw_list.AddText(pos, ImPlot::GetStyleColorU32(ImPlotCol_InlayText), builder.c_str());
     }
 }
 
@@ -791,7 +805,7 @@ int GetMouseOverAxis(const ImPlot3DPlot& plot, const ImVec2* corners_pix, const 
 
 void RenderPlotBackground(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImVec2* corners_pix, const bool* active_faces, const int plane_2d,
                           const int axis_corners[3][2]) {
-    const ImVec4 col_bg = GetStyleColorVec4(ImPlot3DCol_PlotBg);
+    const ImVec4 col_bg = ImPlot::GetStyleColorVec4(ImPlotCol_PlotBg);
     const ImVec4 col_bg_hov = col_bg + ImVec4(0.03f, 0.03f, 0.03f, 0.0f);
 
     int hovered_plane = -1;
@@ -877,7 +891,7 @@ void RenderPlotBorder(ImDrawList* draw_list, const ImPlot3DPlot&, const ImVec2* 
     }
 
     // Render edge lines (all visible edges)
-    ImU32 col_bd = GetStyleColorU32(ImPlot3DCol_PlotBorder);
+    ImU32 col_bd = ImPlot::GetStyleColorU32(ImPlotCol_PlotBorder);
     for (int i = 0; i < 12; i++) {
         if (render_edge[i]) {
             int idx0 = edges[i][0];
@@ -888,7 +902,7 @@ void RenderPlotBorder(ImDrawList* draw_list, const ImPlot3DPlot&, const ImVec2* 
 }
 
 void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DPoint* corners, const bool* active_faces, const int plane_2d) {
-    ImVec4 col_grid = GetStyleColorVec4(ImPlot3DCol_AxisGrid);
+    ImVec4 col_grid = ImPlot::GetStyleColorVec4(ImPlotCol_AxisGrid);
     ImU32 col_grid_minor = ImGui::GetColorU32(col_grid * ImVec4(1, 1, 1, 0.3f));
     ImU32 col_grid_major = ImGui::GetColorU32(col_grid * ImVec4(1, 1, 1, 0.6f));
     for (int face = 0; face < 3; face++) {
@@ -913,7 +927,7 @@ void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DP
         ImPlot3DPoint v_vec = p3 - p0;
 
         // Render grid lines along u axis (axis_u)
-        if (!ImPlot3D::ImHasFlag(axis_u.Flags, ImPlot3DAxisFlags_NoGridLines))
+        if (!ImHasFlag(axis_u.Flags, ImPlot3DAxisFlags_NoGridLines))
             for (int t = 0; t < axis_u.Ticker.TickCount(); ++t) {
                 const ImPlot3DTick& tick = axis_u.Ticker.Ticks[t];
 
@@ -939,7 +953,7 @@ void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DP
             }
 
         // Render grid lines along v axis (axis_v)
-        if (!ImPlot3D::ImHasFlag(axis_v.Flags, ImPlot3DAxisFlags_NoGridLines))
+        if (!ImHasFlag(axis_v.Flags, ImPlot3DAxisFlags_NoGridLines))
             for (int t = 0; t < axis_v.Ticker.TickCount(); ++t) {
                 const ImPlot3DTick& tick = axis_v.Ticker.Ticks[t];
 
@@ -968,7 +982,7 @@ void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DP
 
 void RenderTickMarks(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DPoint* corners, const ImVec2* corners_pix,
                      const int axis_corners[3][2], const int plane_2d) {
-    ImU32 col_tick = GetStyleColorU32(ImPlot3DCol_AxisTick);
+    ImU32 col_tick = ImPlot::GetStyleColorU32(ImPlotCol_AxisTick);
 
     auto DeterminePlaneForAxis = [&](int axis_idx) {
         if (plane_2d != -1)
@@ -984,7 +998,7 @@ void RenderTickMarks(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPl
 
     for (int a = 0; a < 3; a++) {
         const ImPlot3DAxis& axis = plot.Axes[a];
-        if (ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickMarks))
+        if (ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickMarks))
             continue;
 
         int idx0 = axis_corners[a][0];
@@ -1075,7 +1089,7 @@ void RenderTickMarks(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPl
 
 // Computes the maximum extent of tick labels perpendicular to the axis in screen space
 float ComputeMaxTickLabelExtent(const ImPlot3DAxis& axis) {
-    if (ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickLabels))
+    if (ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickLabels))
         return 0.0f;
 
     // Tick labels are always rendered perpendicular to the axis (in the outward direction),
@@ -1093,11 +1107,11 @@ float ComputeMaxTickLabelExtent(const ImPlot3DAxis& axis) {
 
 void RenderTickLabels(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DPoint* corners, const ImVec2* corners_pix,
                       const int axis_corners[3][2]) {
-    ImU32 col_tick_txt = GetStyleColorU32(ImPlot3DCol_AxisText);
+    ImU32 col_tick_txt = ImPlot::GetStyleColorU32(ImPlotCol_AxisText);
 
     for (int a = 0; a < 3; a++) {
         const ImPlot3DAxis& axis = plot.Axes[a];
-        if (ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickLabels))
+        if (ImHasFlag(axis.Flags, ImPlot3DAxisFlags_NoTickLabels))
             continue;
 
         // Corner indices for this axis
@@ -1170,7 +1184,7 @@ void RenderTickLabels(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImP
 
 void RenderAxisLabels(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DPoint*, const ImVec2* corners_pix,
                       const int axis_corners[3][2]) {
-    ImU32 col_ax_txt = GetStyleColorU32(ImPlot3DCol_AxisText);
+    ImU32 col_ax_txt = ImPlot::GetStyleColorU32(ImPlotCol_AxisText);
 
     for (int a = 0; a < 3; a++) {
         const ImPlot3DAxis& axis = plot.Axes[a];
@@ -1290,7 +1304,7 @@ ImPlot3DPoint PlotToNDC(const ImPlot3DPlot& plot, const ImPlot3DPoint& point) {
         }
         // Convert point to NDC range [-0.5*NDCScale, 0.5*NDCScale]
         const double ndc_range = 0.5;
-        ndc_point[i] = (ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert) ? (ndc_range - t) : (t - ndc_range)) * axis.NDCScale;
+        ndc_point[i] = (ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert) ? (ndc_range - t) : (t - ndc_range)) * axis.NDCScale;
     }
     return ndc_point;
 }
@@ -1613,10 +1627,10 @@ bool ShowLegendContextMenu(ImPlot3DLegend& legend, bool visible) {
     bool ret = false;
     if (ImGui::Checkbox("Show", &visible))
         ret = true;
-    if (ImGui::RadioButton("H", ImPlot3D::ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
+    if (ImGui::RadioButton("H", ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
         legend.Flags |= ImPlot3DLegendFlags_Horizontal;
     ImGui::SameLine();
-    if (ImGui::RadioButton("V", !ImPlot3D::ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
+    if (ImGui::RadioButton("V", !ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
         legend.Flags &= ~ImPlot3DLegendFlags_Horizontal;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
     // clang-format off
@@ -1644,7 +1658,7 @@ void ShowAxisContextMenu(ImPlot3DPlot& plot, ImAxis3D axis_id) {
     bool labels = axis.HasTickLabels();
     double drag_speed =
         (axis.Range.Size() <= DBL_EPSILON) ? DBL_EPSILON * 1.0e+13 : 0.01 * axis.Range.Size(); // Recover from almost equal axis limits
-    const bool equal_aspect = ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
+    const bool equal_aspect = ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
 
     ImGui::BeginDisabled(always_locked);
     ImGui::CheckboxFlags("##LockMin", (unsigned int*)&axis.Flags, ImPlot3DAxisFlags_LockMin);
@@ -1681,7 +1695,7 @@ void ShowAxisContextMenu(ImPlot3DPlot& plot, ImAxis3D axis_id) {
     ImGui::CheckboxFlags("Auto-Fit", (unsigned int*)&axis.Flags, ImPlot3DAxisFlags_AutoFit);
     ImGui::Separator();
 
-    bool inverted = ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert);
+    bool inverted = ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert);
     if (ImGui::Checkbox("Invert", &inverted))
         ImFlipFlag(axis.Flags, ImPlot3DAxisFlags_Invert);
 
@@ -1745,7 +1759,7 @@ void ShowPlotContextMenu(ImPlot3DPlot& plot) {
     ImGui::Separator();
 
     if ((ImGui::BeginMenu("Legend"))) {
-        if (ShowLegendContextMenu(plot.Items.Legend, !ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
+        if (ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
             ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
         ImGui::EndMenu();
     }
@@ -1911,7 +1925,7 @@ void EndPlot() {
     if (ImGui::BeginPopup("##LegendContext")) {
         ImGui::Text("Legend");
         ImGui::Separator();
-        if (ShowLegendContextMenu(plot.Items.Legend, !ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
+        if (ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
             ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
         ImGui::EndPopup();
     }
@@ -2333,7 +2347,7 @@ ImPlot3DPoint NDCToPlot(const ImPlot3DPoint& point) {
         ImPlot3DAxis& axis = plot.Axes[i];
         double ndc_range = 0.5 * axis.NDCScale;
         double ndc_point = point[i];
-        double t = ImPlot3D::ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert) ? (ndc_range - ndc_point) : (ndc_point + ndc_range);
+        double t = ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert) ? (ndc_range - ndc_point) : (ndc_point + ndc_range);
         t /= axis.NDCScale;
         plot_point[i] = axis.NDCToPlot(t);
     }
@@ -2676,7 +2690,7 @@ void HandleInput(ImPlot3DPlot& plot) {
             // Compute plane normal
             ImPlot3DPoint axis_normal = ImPlot3DPoint(0.0f, 0.0f, 0.0f);
             axis_normal[hovered_plane] = active_faces[hovered_plane] ? -1.0f : 1.0f;
-            if (ImPlot3D::ImHasFlag(plot.Axes[hovered_plane].Flags, ImPlot3DAxisFlags_Invert))
+            if (ImHasFlag(plot.Axes[hovered_plane].Flags, ImPlot3DAxisFlags_Invert))
                 axis_normal[hovered_plane] *= -1;
 
             // Compute rotation to align the plane normal with the z-axis
@@ -2853,7 +2867,7 @@ void HandleInput(ImPlot3DPlot& plot) {
     // CONTEXT MENU -------------------------------------------------------------------
 
     // Handle context click with right mouse button
-    if (plot.Held && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImPlot3D::ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
+    if (plot.Held && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
         plot.ContextClick = true;
     if (rotating || (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Right) && allow_rotate))
         plot.ContextClick = false;
@@ -2908,7 +2922,7 @@ void SetupLock() {
     }
 
     // Draw frame background
-    ImU32 f_bg_color = GetStyleColorU32(ImPlot3DCol_FrameBg);
+    ImU32 f_bg_color = ImPlot::GetStyleColorU32(ImPlotCol_FrameBg);
     draw_list->AddRectFilled(plot.FrameRect.Min, plot.FrameRect.Max, f_bg_color);
 
     // Compute canvas/canvas rectangle
@@ -2941,14 +2955,14 @@ void SetupLock() {
     // Cache axis colors
     for (int i = 0; i < 3; i++) {
         ImPlot3DAxis& axis = plot.Axes[i];
-        axis.ColorBg = GetStyleColorU32(ImPlot3DCol_AxisBg);
-        axis.ColorHov = GetStyleColorU32(ImPlot3DCol_AxisBgHovered);
-        axis.ColorAct = GetStyleColorU32(ImPlot3DCol_AxisBgActive);
+        axis.ColorBg = ImPlot::GetStyleColorU32(ImPlotCol_AxisBg);
+        axis.ColorHov = ImPlot::GetStyleColorU32(ImPlotCol_AxisBgHovered);
+        axis.ColorAct = ImPlot::GetStyleColorU32(ImPlotCol_AxisBgActive);
     }
 
     // Render title
     if (plot.HasTitle()) {
-        ImU32 col = GetStyleColorU32(ImPlot3DCol_TitleText);
+        ImU32 col = ImPlot::GetStyleColorU32(ImPlotCol_TitleText);
         ImVec2 top_center = ImVec2(plot.FrameRect.GetCenter().x, plot.CanvasRect.Min.y);
         AddTextCentered(draw_list, top_center, col, plot.GetTitle());
         plot.PlotRect.Min.y += ImGui::GetTextLineHeight() + gp.Style.LabelPadding.y;
@@ -3022,146 +3036,6 @@ static const ImPlot3DStyleVarInfo* GetPlotStyleVarInfo(ImPlot3DStyleVar idx) {
 ImPlot3DStyle& GetStyle() { return GImPlot3D->Style; }
 void SetStyle(const ImPlot3DStyle& style) { GImPlot3D->Style = style; }
 
-void StyleColorsAuto(ImPlot3DStyle* dst) {
-    ImPlot3DStyle* style = dst ? dst : &ImPlot3D::GetStyle();
-    ImVec4* colors = style->Colors;
-
-    colors[ImPlot3DCol_TitleText] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_InlayText] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_FrameBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_PlotBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_PlotBorder] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_LegendBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_LegendBorder] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_LegendText] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisText] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisGrid] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisTick] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgHovered] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgActive] = IMPLOT3D_AUTO_COL;
-}
-
-void StyleColorsDark(ImPlot3DStyle* dst) {
-    ImPlot3DStyle* style = dst ? dst : &ImPlot3D::GetStyle();
-    ImVec4* colors = style->Colors;
-
-    colors[ImPlot3DCol_TitleText] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_InlayText] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_FrameBg] = ImVec4(1.00f, 1.00f, 1.00f, 0.07f);
-    colors[ImPlot3DCol_PlotBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.50f);
-    colors[ImPlot3DCol_PlotBorder] = ImVec4(0.43f, 0.43f, 0.50f, 0.50f);
-    colors[ImPlot3DCol_LegendBg] = ImVec4(0.08f, 0.08f, 0.08f, 0.94f);
-    colors[ImPlot3DCol_LegendBorder] = ImVec4(0.43f, 0.43f, 0.50f, 0.50f);
-    colors[ImPlot3DCol_LegendText] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_AxisText] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_AxisGrid] = ImVec4(1.00f, 1.00f, 1.00f, 0.25f);
-    colors[ImPlot3DCol_AxisTick] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgHovered] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgActive] = IMPLOT3D_AUTO_COL;
-}
-
-void StyleColorsLight(ImPlot3DStyle* dst) {
-    ImPlot3DStyle* style = dst ? dst : &ImPlot3D::GetStyle();
-    ImVec4* colors = style->Colors;
-
-    colors[ImPlot3DCol_TitleText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
-    colors[ImPlot3DCol_InlayText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
-    colors[ImPlot3DCol_FrameBg] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_PlotBg] = ImVec4(0.42f, 0.57f, 1.00f, 0.13f);
-    colors[ImPlot3DCol_PlotBorder] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
-    colors[ImPlot3DCol_LegendBg] = ImVec4(1.00f, 1.00f, 1.00f, 0.98f);
-    colors[ImPlot3DCol_LegendBorder] = ImVec4(0.82f, 0.82f, 0.82f, 0.80f);
-    colors[ImPlot3DCol_LegendText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
-    colors[ImPlot3DCol_AxisText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
-    colors[ImPlot3DCol_AxisGrid] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
-    colors[ImPlot3DCol_AxisTick] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgHovered] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgActive] = IMPLOT3D_AUTO_COL;
-}
-
-void StyleColorsClassic(ImPlot3DStyle* dst) {
-    ImPlot3DStyle* style = dst ? dst : &ImPlot3D::GetStyle();
-    ImVec4* colors = style->Colors;
-
-    colors[ImPlot3DCol_TitleText] = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
-    colors[ImPlot3DCol_InlayText] = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
-    colors[ImPlot3DCol_FrameBg] = ImVec4(0.43f, 0.43f, 0.43f, 0.39f);
-    colors[ImPlot3DCol_PlotBg] = ImVec4(0.00f, 0.00f, 0.00f, 0.35f);
-    colors[ImPlot3DCol_PlotBorder] = ImVec4(0.50f, 0.50f, 0.50f, 0.50f);
-    colors[ImPlot3DCol_LegendBg] = ImVec4(0.11f, 0.11f, 0.14f, 0.92f);
-    colors[ImPlot3DCol_LegendBorder] = ImVec4(0.50f, 0.50f, 0.50f, 0.50f);
-    colors[ImPlot3DCol_LegendText] = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
-    colors[ImPlot3DCol_AxisText] = ImVec4(0.90f, 0.90f, 0.90f, 1.00f);
-    colors[ImPlot3DCol_AxisGrid] = ImVec4(0.90f, 0.90f, 0.90f, 0.25f);
-    colors[ImPlot3DCol_AxisTick] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBg] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgHovered] = IMPLOT3D_AUTO_COL;
-    colors[ImPlot3DCol_AxisBgActive] = IMPLOT3D_AUTO_COL;
-}
-
-bool ShowStyleSelector(const char* label) {
-    static int style_idx = -1;
-    if (ImGui::Combo(label, &style_idx, "Auto\0Classic\0Dark\0Light\0")) {
-        switch (style_idx) {
-            case 0: StyleColorsAuto(); break;
-            case 1: StyleColorsClassic(); break;
-            case 2: StyleColorsDark(); break;
-            case 3: StyleColorsLight(); break;
-        }
-        return true;
-    }
-    return false;
-}
-
-bool ShowColormapSelector(const char* label) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    bool set = false;
-    if (ImGui::BeginCombo(label, gp.ColormapData.GetName(gp.Style.Colormap))) {
-        for (int i = 0; i < gp.ColormapData.Count; ++i) {
-            const char* name = gp.ColormapData.GetName(i);
-            if (ImGui::Selectable(name, gp.Style.Colormap == i)) {
-                gp.Style.Colormap = i;
-                BustItemCache();
-                set = true;
-            }
-        }
-        ImGui::EndCombo();
-    }
-    return set;
-}
-
-void PushStyleColor(ImPlot3DCol idx, ImU32 col) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImGuiColorMod backup;
-    backup.Col = (ImGuiCol)idx;
-    backup.BackupValue = gp.Style.Colors[idx];
-    gp.ColorModifiers.push_back(backup);
-    gp.Style.Colors[idx] = ImGui::ColorConvertU32ToFloat4(col);
-}
-
-void PushStyleColor(ImPlot3DCol idx, const ImVec4& col) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImGuiColorMod backup;
-    backup.Col = (ImGuiCol)idx;
-    backup.BackupValue = gp.Style.Colors[idx];
-    gp.ColorModifiers.push_back(backup);
-    gp.Style.Colors[idx] = col;
-}
-
-void PopStyleColor(int count) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(count <= gp.ColorModifiers.Size, "You can't pop more modifiers than have been pushed!");
-    while (count > 0) {
-        ImGuiColorMod& backup = gp.ColorModifiers.back();
-        gp.Style.Colors[backup.Col] = backup.BackupValue;
-        gp.ColorModifiers.pop_back();
-        count--;
-    }
-}
-
 void PushStyleVar(ImPlot3DStyleVar idx, float val) {
     ImPlot3DContext& gp = *GImPlot3D;
     const ImPlot3DStyleVarInfo* var_info = GetPlotStyleVarInfo(idx);
@@ -3223,10 +3097,6 @@ void PopStyleVar(int count) {
     }
 }
 
-ImVec4 GetStyleColorVec4(ImPlot3DCol idx) { return IsColorAuto(idx) ? GetAutoColor(idx) : GImPlot3D->Style.Colors[idx]; }
-
-ImU32 GetStyleColorU32(ImPlot3DCol idx) { return ImGui::ColorConvertFloat4ToU32(ImPlot3D::GetStyleColorVec4(idx)); }
-
 ImPlot3DMarker NextMarker() {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentItems != nullptr, "NextMarker() needs to be called between BeginPlot() and EndPlot()!");
@@ -3239,230 +3109,21 @@ ImPlot3DMarker NextMarker() {
 // [SECTION] Colormaps
 //------------------------------------------------------------------------------
 
-ImPlot3DColormap AddColormap(const char* name, const ImVec4* colormap, int size, bool qual) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(size > 1, "The colormap size must be greater than 1!");
-    IM_ASSERT_USER_ERROR(gp.ColormapData.GetIndex(name) == -1, "The colormap name has already been used!");
-    ImVector<ImU32> buffer;
-    buffer.resize(size);
-    for (int i = 0; i < size; i++)
-        buffer[i] = ImGui::ColorConvertFloat4ToU32(colormap[i]);
-    return gp.ColormapData.Append(name, buffer.Data, size, qual);
-}
-
-ImPlot3DColormap AddColormap(const char* name, const ImU32* colormap, int size, bool qual) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(size > 1, "The colormap size must be greater than 1!");
-    IM_ASSERT_USER_ERROR(gp.ColormapData.GetIndex(name) == -1, "The colormap name has already be used!");
-    return gp.ColormapData.Append(name, colormap, size, qual);
-}
-
-int GetColormapCount() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    return gp.ColormapData.Count;
-}
-
-const char* GetColormapName(ImPlot3DColormap colormap) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    return gp.ColormapData.GetName(colormap);
-}
-
-ImPlot3DColormap GetColormapIndex(const char* name) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    return gp.ColormapData.GetIndex(name);
-}
-
-void PushColormap(ImPlot3DColormap colormap) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(colormap >= 0 && colormap < gp.ColormapData.Count, "The colormap index is invalid!");
-    gp.ColormapModifiers.push_back(gp.Style.Colormap);
-    gp.Style.Colormap = colormap;
-}
-
-void PushColormap(const char* name) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImPlot3DColormap idx = gp.ColormapData.GetIndex(name);
-    IM_ASSERT_USER_ERROR(idx != -1, "The colormap name is invalid!");
-    PushColormap(idx);
-}
-
-void PopColormap(int count) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(count <= gp.ColormapModifiers.Size, "You can't pop more modifiers than have been pushed!");
-    while (count > 0) {
-        const ImPlot3DColormap& backup = gp.ColormapModifiers.back();
-        gp.Style.Colormap = backup;
-        gp.ColormapModifiers.pop_back();
-        count--;
-    }
-}
-
 ImU32 NextColormapColorU32() {
     ImPlot3DContext& gp = *GImPlot3D;
+    ImPlotContext& ip = *GImPlot;
     IM_ASSERT_USER_ERROR(gp.CurrentItems != nullptr, "NextColormapColor() needs to be called between BeginPlot() and EndPlot()!");
-    int idx = gp.CurrentItems->ColormapIdx % gp.ColormapData.GetKeyCount(gp.Style.Colormap);
-    ImU32 col = gp.ColormapData.GetKeyColor(gp.Style.Colormap, idx);
+    int idx = gp.CurrentItems->ColormapIdx % ip.ColormapData.GetKeyCount(ip.Style.Colormap);
+    ImU32 col = ip.ColormapData.GetKeyColor(ip.Style.Colormap, idx);
     gp.CurrentItems->ColormapIdx++;
     return col;
-}
-
-ImVec4 NextColormapColor() { return ImGui::ColorConvertU32ToFloat4(NextColormapColorU32()); }
-
-int GetColormapSize(ImPlot3DColormap cmap) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    cmap = cmap == IMPLOT3D_AUTO ? gp.Style.Colormap : cmap;
-    IM_ASSERT_USER_ERROR(cmap >= 0 && cmap < gp.ColormapData.Count, "Invalid colormap index!");
-    return gp.ColormapData.GetKeyCount(cmap);
-}
-
-ImU32 GetColormapColorU32(int idx, ImPlot3DColormap cmap) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    cmap = cmap == IMPLOT3D_AUTO ? gp.Style.Colormap : cmap;
-    IM_ASSERT_USER_ERROR(cmap >= 0 && cmap < gp.ColormapData.Count, "Invalid colormap index!");
-    idx = idx % gp.ColormapData.GetKeyCount(cmap);
-    return gp.ColormapData.GetKeyColor(cmap, idx);
-}
-
-ImVec4 GetColormapColor(int idx, ImPlot3DColormap cmap) { return ImGui::ColorConvertU32ToFloat4(GetColormapColorU32(idx, cmap)); }
-
-ImU32 SampleColormapU32(float t, ImPlot3DColormap cmap) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    cmap = cmap == IMPLOT3D_AUTO ? gp.Style.Colormap : cmap;
-    IM_ASSERT_USER_ERROR(cmap >= 0 && cmap < gp.ColormapData.Count, "Invalid colormap index!");
-    return gp.ColormapData.LerpTable(cmap, t);
-}
-
-ImVec4 SampleColormap(float t, ImPlot3DColormap cmap) { return ImGui::ColorConvertU32ToFloat4(SampleColormapU32(t, cmap)); }
-
-void RenderColorBar(const ImU32* colors, int size, ImDrawList& DrawList, const ImRect& bounds, bool vert, bool reversed, bool continuous) {
-    const int n = continuous ? size - 1 : size;
-    ImU32 col1, col2;
-    if (vert) {
-        const float step = bounds.GetHeight() / n;
-        ImRect rect(bounds.Min.x, bounds.Min.y, bounds.Max.x, bounds.Min.y + step);
-        for (int i = 0; i < n; ++i) {
-            if (reversed) {
-                col1 = colors[size - i - 1];
-                col2 = continuous ? colors[size - i - 2] : col1;
-            } else {
-                col1 = colors[i];
-                col2 = continuous ? colors[i + 1] : col1;
-            }
-            DrawList.AddRectFilledMultiColor(rect.Min, rect.Max, col1, col1, col2, col2);
-            rect.TranslateY(step);
-        }
-    } else {
-        const float step = bounds.GetWidth() / n;
-        ImRect rect(bounds.Min.x, bounds.Min.y, bounds.Min.x + step, bounds.Max.y);
-        for (int i = 0; i < n; ++i) {
-            if (reversed) {
-                col1 = colors[size - i - 1];
-                col2 = continuous ? colors[size - i - 2] : col1;
-            } else {
-                col1 = colors[i];
-                col2 = continuous ? colors[i + 1] : col1;
-            }
-            DrawList.AddRectFilledMultiColor(rect.Min, rect.Max, col1, col2, col2, col1);
-            rect.TranslateX(step);
-        }
-    }
-}
-
-bool ColormapSlider(const char* label, float* t, ImVec4* out, const char* format, ImPlot3DColormap cmap) {
-    *t = ImClamp(*t, 0.0f, 1.0f);
-    ImGuiContext& G = *GImGui;
-    ImGuiWindow* Window = G.CurrentWindow;
-    if (Window->SkipItems)
-        return false;
-    ImPlot3DContext& gp = *GImPlot3D;
-    cmap = cmap == IMPLOT3D_AUTO ? gp.Style.Colormap : cmap;
-    IM_ASSERT_USER_ERROR(cmap >= 0 && cmap < gp.ColormapData.Count, "Invalid colormap index!");
-    const ImU32* keys = gp.ColormapData.GetKeys(cmap);
-    const int count = gp.ColormapData.GetKeyCount(cmap);
-    const bool qual = gp.ColormapData.IsQual(cmap);
-    const ImVec2 pos = ImGui::GetCurrentWindow()->DC.CursorPos;
-    const float w = ImGui::CalcItemWidth();
-    const float h = ImGui::GetFrameHeight();
-    const ImRect rect = ImRect(pos.x, pos.y, pos.x + w, pos.y + h);
-    RenderColorBar(keys, count, *ImGui::GetWindowDrawList(), rect, false, false, !qual);
-    const ImU32 grab = CalcTextColor(gp.ColormapData.LerpTable(cmap, *t));
-    // const ImU32 text = CalcTextColor(gp.ColormapData.LerpTable(cmap,0.5f));
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, IM_COL32_BLACK_TRANS);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgActive, IM_COL32_BLACK_TRANS);
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered, ImVec4(1, 1, 1, 0.1f));
-    ImGui::PushStyleColor(ImGuiCol_SliderGrab, grab);
-    ImGui::PushStyleColor(ImGuiCol_SliderGrabActive, grab);
-    ImGui::PushStyleVar(ImGuiStyleVar_GrabMinSize, 2);
-    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 0);
-    const bool changed = ImGui::SliderFloat(label, t, 0, 1, format);
-    ImGui::PopStyleColor(5);
-    ImGui::PopStyleVar(2);
-    if (out != nullptr)
-        *out = ImGui::ColorConvertU32ToFloat4(gp.ColormapData.LerpTable(cmap, *t));
-    return changed;
 }
 
 //-----------------------------------------------------------------------------
 // [SECTION] Context Utils
 //-----------------------------------------------------------------------------
 
-#define IMPLOT3D_APPEND_CMAP(name, qual) ctx->ColormapData.Append(#name, name, sizeof(name) / sizeof(ImU32), qual)
-#define IM_RGB(r, g, b) IM_COL32(r, g, b, 255)
-
-void InitializeContext(ImPlot3DContext* ctx) {
-    ResetContext(ctx);
-
-    const ImU32 Deep[] = {4289753676, 4283598045, 4285048917, 4283584196, 4289950337, 4284512403, 4291005402, 4287401100, 4285839820, 4291671396};
-    const ImU32 Dark[] = {4280031972, 4290281015, 4283084621, 4288892568, 4278222847, 4281597951, 4280833702, 4290740727, 4288256409};
-    const ImU32 Pastel[] = {4289639675, 4293119411, 4291161036, 4293184478, 4289124862, 4291624959, 4290631909, 4293712637, 4294111986};
-    const ImU32 Paired[] = {4293119554, 4290017311, 4287291314, 4281114675, 4288256763, 4280031971,
-                            4285513725, 4278222847, 4292260554, 4288298346, 4288282623, 4280834481};
-    const ImU32 Viridis[] = {4283695428, 4285867080, 4287054913, 4287455029, 4287526954, 4287402273,
-                             4286883874, 4285579076, 4283552122, 4280737725, 4280674301};
-    const ImU32 Plasma[] = {4287039501, 4288480321, 4289200234, 4288941455, 4287638193, 4286072780,
-                            4284638433, 4283139314, 4281771772, 4280667900, 4280416752};
-    const ImU32 Hot[] = {4278190144, 4278190208, 4278190271, 4278190335, 4278206719, 4278223103,
-                         4278239231, 4278255615, 4283826175, 4289396735, 4294967295};
-    const ImU32 Cool[] = {4294967040, 4294960666, 4294954035, 4294947661, 4294941030, 4294934656,
-                          4294928025, 4294921651, 4294915020, 4294908646, 4294902015};
-    const ImU32 Pink[] = {4278190154, 4282532475, 4284308894, 4285690554, 4286879686, 4287870160,
-                          4288794330, 4289651940, 4291685869, 4293392118, 4294967295};
-    const ImU32 Jet[] = {4289331200, 4294901760, 4294923520, 4294945280, 4294967040, 4289396565,
-                         4283826090, 4278255615, 4278233855, 4278212095, 4278190335};
-    const ImU32 Twilight[] = {IM_RGB(226, 217, 226), IM_RGB(166, 191, 202), IM_RGB(109, 144, 192), IM_RGB(95, 88, 176),
-                              IM_RGB(83, 30, 124),   IM_RGB(47, 20, 54),    IM_RGB(100, 25, 75),   IM_RGB(159, 60, 80),
-                              IM_RGB(192, 117, 94),  IM_RGB(208, 179, 158), IM_RGB(226, 217, 226)};
-    const ImU32 RdBu[] = {IM_RGB(103, 0, 31),    IM_RGB(178, 24, 43),   IM_RGB(214, 96, 77),   IM_RGB(244, 165, 130),
-                          IM_RGB(253, 219, 199), IM_RGB(247, 247, 247), IM_RGB(209, 229, 240), IM_RGB(146, 197, 222),
-                          IM_RGB(67, 147, 195),  IM_RGB(33, 102, 172),  IM_RGB(5, 48, 97)};
-    const ImU32 BrBG[] = {IM_RGB(84, 48, 5),     IM_RGB(140, 81, 10),   IM_RGB(191, 129, 45),  IM_RGB(223, 194, 125),
-                          IM_RGB(246, 232, 195), IM_RGB(245, 245, 245), IM_RGB(199, 234, 229), IM_RGB(128, 205, 193),
-                          IM_RGB(53, 151, 143),  IM_RGB(1, 102, 94),    IM_RGB(0, 60, 48)};
-    const ImU32 PiYG[] = {IM_RGB(142, 1, 82),    IM_RGB(197, 27, 125),  IM_RGB(222, 119, 174), IM_RGB(241, 182, 218),
-                          IM_RGB(253, 224, 239), IM_RGB(247, 247, 247), IM_RGB(230, 245, 208), IM_RGB(184, 225, 134),
-                          IM_RGB(127, 188, 65),  IM_RGB(77, 146, 33),   IM_RGB(39, 100, 25)};
-    const ImU32 Spectral[] = {IM_RGB(158, 1, 66),    IM_RGB(213, 62, 79),   IM_RGB(244, 109, 67),  IM_RGB(253, 174, 97),
-                              IM_RGB(254, 224, 139), IM_RGB(255, 255, 191), IM_RGB(230, 245, 152), IM_RGB(171, 221, 164),
-                              IM_RGB(102, 194, 165), IM_RGB(50, 136, 189),  IM_RGB(94, 79, 162)};
-    const ImU32 Greys[] = {IM_COL32_WHITE, IM_COL32_BLACK};
-
-    IMPLOT3D_APPEND_CMAP(Deep, true);
-    IMPLOT3D_APPEND_CMAP(Dark, true);
-    IMPLOT3D_APPEND_CMAP(Pastel, true);
-    IMPLOT3D_APPEND_CMAP(Paired, true);
-    IMPLOT3D_APPEND_CMAP(Viridis, false);
-    IMPLOT3D_APPEND_CMAP(Plasma, false);
-    IMPLOT3D_APPEND_CMAP(Hot, false);
-    IMPLOT3D_APPEND_CMAP(Cool, false);
-    IMPLOT3D_APPEND_CMAP(Pink, false);
-    IMPLOT3D_APPEND_CMAP(Jet, false);
-    IMPLOT3D_APPEND_CMAP(Twilight, false);
-    IMPLOT3D_APPEND_CMAP(RdBu, false);
-    IMPLOT3D_APPEND_CMAP(BrBG, false);
-    IMPLOT3D_APPEND_CMAP(PiYG, false);
-    IMPLOT3D_APPEND_CMAP(Spectral, false);
-    IMPLOT3D_APPEND_CMAP(Greys, false);
-}
+void InitializeContext(ImPlot3DContext* ctx) { ResetContext(ctx); }
 
 void ResetContext(ImPlot3DContext* ctx) {
     ctx->Plots.Clear();
@@ -3478,36 +3139,6 @@ void ResetContext(ImPlot3DContext* ctx) {
 //-----------------------------------------------------------------------------
 
 bool IsColorAuto(const ImVec4& col) { return col.w == -1.0f; }
-
-bool IsColorAuto(ImPlot3DCol idx) { return IsColorAuto(GImPlot3D->Style.Colors[idx]); }
-
-ImVec4 GetAutoColor(ImPlot3DCol idx) {
-    switch (idx) {
-        case ImPlot3DCol_TitleText: return ImGui::GetStyleColorVec4(ImGuiCol_Text);
-        case ImPlot3DCol_InlayText: return ImGui::GetStyleColorVec4(ImGuiCol_Text);
-        case ImPlot3DCol_FrameBg: return ImGui::GetStyleColorVec4(ImGuiCol_FrameBg);
-        case ImPlot3DCol_PlotBg: return ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
-        case ImPlot3DCol_PlotBorder: return ImGui::GetStyleColorVec4(ImGuiCol_Border);
-        case ImPlot3DCol_LegendBg: return ImGui::GetStyleColorVec4(ImGuiCol_PopupBg);
-        case ImPlot3DCol_LegendBorder: return ImGui::GetStyleColorVec4(ImGuiCol_Border);
-        case ImPlot3DCol_LegendText: return ImGui::GetStyleColorVec4(ImGuiCol_Text);
-        case ImPlot3DCol_AxisText: return ImGui::GetStyleColorVec4(ImGuiCol_Text);
-        case ImPlot3DCol_AxisGrid: return ImGui::GetStyleColorVec4(ImGuiCol_Text) * ImVec4(1, 1, 1, 0.25f);
-        case ImPlot3DCol_AxisTick: return GetStyleColorVec4(ImPlot3DCol_AxisGrid);
-        case ImPlot3DCol_AxisBg: return ImVec4(0, 0, 0, 0);
-        case ImPlot3DCol_AxisBgHovered: return ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered);
-        case ImPlot3DCol_AxisBgActive: return ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive);
-        default: return IMPLOT3D_AUTO_COL;
-    }
-}
-
-const char* GetStyleColorName(ImPlot3DCol idx) {
-    static const char* color_names[ImPlot3DCol_COUNT] = {
-        "TitleText",  "InlayText", "FrameBg",  "PlotBg",   "PlotBorder", "LegendBg",      "LegendBorder",
-        "LegendText", "AxisText",  "AxisGrid", "AxisTick", "AxisBg",     "AxisBgHovered", "AxisBgActive",
-    };
-    return color_names[idx];
-}
 
 const ImPlot3DNextItemData& GetItemData() { return GImPlot3D->NextItemData; }
 
@@ -4022,11 +3653,11 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
 // [SECTION] ImPlot3DAxis
 //-----------------------------------------------------------------------------
 
-bool ImPlot3DAxis::HasLabel() const { return !Label.empty() && !ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_NoLabel); }
-bool ImPlot3DAxis::HasGridLines() const { return !ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_NoGridLines); }
-bool ImPlot3DAxis::HasTickLabels() const { return !ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_NoTickLabels); }
-bool ImPlot3DAxis::HasTickMarks() const { return !ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_NoTickMarks); }
-bool ImPlot3DAxis::IsAutoFitting() const { return ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_AutoFit); }
+bool ImPlot3DAxis::HasLabel() const { return !Label.empty() && !ImHasFlag(Flags, ImPlot3DAxisFlags_NoLabel); }
+bool ImPlot3DAxis::HasGridLines() const { return !ImHasFlag(Flags, ImPlot3DAxisFlags_NoGridLines); }
+bool ImPlot3DAxis::HasTickLabels() const { return !ImHasFlag(Flags, ImPlot3DAxisFlags_NoTickLabels); }
+bool ImPlot3DAxis::HasTickMarks() const { return !ImHasFlag(Flags, ImPlot3DAxisFlags_NoTickMarks); }
+bool ImPlot3DAxis::IsAutoFitting() const { return ImHasFlag(Flags, ImPlot3DAxisFlags_AutoFit); }
 
 void ImPlot3DAxis::ExtendFit(double value) {
     // Only extend fit with values that are within the constraint range
@@ -4113,9 +3744,6 @@ ImPlot3DStyle::ImPlot3DStyle() {
     LegendPadding = ImVec2(10, 10);
     LegendInnerPadding = ImVec2(5, 5);
     LegendSpacing = ImVec2(5, 0);
-    // Colors
-    ImPlot3D::StyleColorsAuto(this);
-    Colormap = ImPlot3DColormap_Deep;
 };
 
 //-----------------------------------------------------------------------------
@@ -4406,47 +4034,6 @@ void ImPlot3D::ShowMetricsWindow(bool* p_popen) {
         ImGui::TreePop();
     }
 
-    if (ImGui::TreeNode("Colormaps")) {
-        ImGui::BulletText("Colormaps:  %d", gp.ColormapData.Count);
-        ImGui::BulletText("Memory: %d bytes", gp.ColormapData.Tables.Size * (int)(sizeof(gp.ColormapData.Tables.Data[0])));
-        if (ImGui::TreeNode("Data")) {
-            for (int m = 0; m < gp.ColormapData.Count; ++m) {
-                if (ImGui::TreeNode(gp.ColormapData.GetName(m))) {
-                    int count = gp.ColormapData.GetKeyCount(m);
-                    int size = gp.ColormapData.GetTableSize(m);
-                    bool qual = gp.ColormapData.IsQual(m);
-                    ImGui::BulletText("Qualitative: %s", qual ? "true" : "false");
-                    ImGui::BulletText("Key Count: %d", count);
-                    ImGui::BulletText("Table Size: %d", size);
-                    ImGui::Indent();
-
-                    static float t = 0.5;
-                    ImVec4 samp;
-                    float wid = 32 * 10 - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x;
-                    ImGui::SetNextItemWidth(wid);
-                    ColormapSlider("##Sample", &t, &samp, "%.3f", m);
-                    ImGui::SameLine();
-                    ImGui::ColorButton("Sampler", samp);
-                    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImVec4(0, 0, 0, 0));
-                    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
-                    for (int c = 0; c < size; ++c) {
-                        ImVec4 col = ImGui::ColorConvertU32ToFloat4(gp.ColormapData.GetTableColor(m, c));
-                        ImGui::PushID(m * 1000 + c);
-                        ImGui::ColorButton("", col, 0, ImVec2(10, 10));
-                        ImGui::PopID();
-                        if ((c + 1) % 32 != 0 && c != size - 1)
-                            ImGui::SameLine();
-                    }
-                    ImGui::PopStyleVar();
-                    ImGui::PopStyleColor();
-                    ImGui::Unindent();
-                    ImGui::TreePop();
-                }
-            }
-            ImGui::TreePop();
-        }
-        ImGui::TreePop();
-    }
     ImGui::End();
 }
 

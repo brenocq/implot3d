@@ -41,7 +41,7 @@ ImPlot3D is an extension of [Dear ImGui](https://github.com/ocornut/imgui) that 
   - Image plots
 - Rotate, pan, and zoom 3D plots interactively
 - Several plot styling options: 10 marker types, adjustable marker sizes, line weights, outline colors, fill colors, etc.
-- 16 built-in colormaps and support for user-added colormaps
+- 16 built-in colormaps and support for user-added colormaps (shared with ImPlot)
 - Optional plot titles, axis labels, and grid labels
 - Optional and configurable legends with toggle buttons to quickly show/hide plot items
 - Default styling based on the current ImGui theme, or completely custom plot styles

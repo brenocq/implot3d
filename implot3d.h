@@ -68,14 +68,12 @@ struct ImPlot3DQuat;
 
 // Enums
 typedef int ImPlot3DCond;     // -> ImPlot3DCond_              // Enum: Condition for flags
-typedef int ImPlot3DCol;      // -> ImPlot3DCol_               // Enum: Styling colors
 typedef int ImPlot3DStyleVar; // -> ImPlot3DStyleVar_          // Enum: Style variables
 typedef int ImPlot3DMarker;   // -> ImPlot3DMarker_            // Enum: Marker styles
 typedef int ImPlot3DLocation; // -> ImPlot3DLocation_          // Enum: Locations
 typedef int ImAxis3D;         // -> ImAxis3D_                  // Enum: Axis indices
 typedef int ImPlane3D;        // -> ImPlane3D_                 // Enum: Plane indices
 typedef int ImPlot3DScale;    // -> ImPlot3DScale_             // Enum: Axis scale (linear, log, etc.)
-typedef int ImPlot3DColormap; // -> ImPlot3DColormap_          // Enum: Colormaps
 typedef int ImPlot3DProp;     // -> ImPlot3DProp_              // Enum: Plot properties
 
 // Flags
@@ -143,27 +141,6 @@ enum ImPlot3DCond_ {
     ImPlot3DCond_None = ImGuiCond_None,     // No condition (always set the variable), same as _Always
     ImPlot3DCond_Always = ImGuiCond_Always, // No condition (always set the variable)
     ImPlot3DCond_Once = ImGuiCond_Once,     // Set the variable once per runtime session (only the first call will succeed)
-};
-
-enum ImPlot3DCol_ {
-    // Plot colors
-    ImPlot3DCol_TitleText,  // Title color
-    ImPlot3DCol_InlayText,  // Color for texts appearing inside of plots
-    ImPlot3DCol_FrameBg,    // Frame background color
-    ImPlot3DCol_PlotBg,     // Plot area background color
-    ImPlot3DCol_PlotBorder, // Plot area border color
-    // Legend colors
-    ImPlot3DCol_LegendBg,     // Legend background color
-    ImPlot3DCol_LegendBorder, // Legend border color
-    ImPlot3DCol_LegendText,   // Legend text color
-    // Axis colors
-    ImPlot3DCol_AxisText,      // Axis label and tick lables color
-    ImPlot3DCol_AxisGrid,      // Axis grid color
-    ImPlot3DCol_AxisTick,      // Axis tick color (defaults to AxisGrid)
-    ImPlot3DCol_AxisBg,        // Background color of axis hover region (defaults to transparent)
-    ImPlot3DCol_AxisBgHovered, // Axis hover color (defaults to ImGuiCol_ButtonHovered)
-    ImPlot3DCol_AxisBgActive,  // Axis active color (defaults to ImGuiCol_ButtonActive)
-    ImPlot3DCol_COUNT,
 };
 
 // Plot styling variables
@@ -336,26 +313,6 @@ enum ImPlot3DScale_ {
     ImPlot3DScale_Linear = 0, // Default linear scale
     ImPlot3DScale_Log10,      // Base 10 log scale
     ImPlot3DScale_SymLog,     // Symmetric base 10 log scale
-};
-
-// Colormaps
-enum ImPlot3DColormap_ {
-    ImPlot3DColormap_Deep = 0,      // Same as seaborn "deep"
-    ImPlot3DColormap_Dark = 1,      // Same as matplotlib "Set1"
-    ImPlot3DColormap_Pastel = 2,    // Same as matplotlib "Pastel1"
-    ImPlot3DColormap_Paired = 3,    // Same as matplotlib "Paired"
-    ImPlot3DColormap_Viridis = 4,   // Same as matplotlib "viridis"
-    ImPlot3DColormap_Plasma = 5,    // Same as matplotlib "plasma"
-    ImPlot3DColormap_Hot = 6,       // Same as matplotlib/MATLAB "hot"
-    ImPlot3DColormap_Cool = 7,      // Same as matplotlib/MATLAB "cool"
-    ImPlot3DColormap_Pink = 8,      // Same as matplotlib/MATLAB "pink"
-    ImPlot3DColormap_Jet = 9,       // Same as matplotlib/MATLAB "jet"
-    ImPlot3DColormap_Twilight = 10, // Same as matplotlib "twilight"
-    ImPlot3DColormap_RdBu = 11,     // Same as matplotlib "RdBu"
-    ImPlot3DColormap_BrBG = 12,     // Same as matplotlib "BrGB"
-    ImPlot3DColormap_PiYG = 13,     // Same as matplotlib "PiYG"
-    ImPlot3DColormap_Spectral = 14, // Same as matplotlib "Spectral"
-    ImPlot3DColormap_Greys = 15,    // White/black
 };
 
 //-----------------------------------------------------------------------------
@@ -734,18 +691,6 @@ IMPLOT3D_API ImDrawList* GetPlotDrawList();
 IMPLOT3D_API ImPlot3DStyle& GetStyle();
 IMPLOT3D_API void SetStyle(const ImPlot3DStyle& style);
 
-// Set color styles
-IMPLOT3D_API void StyleColorsAuto(ImPlot3DStyle* dst = nullptr);    // Set colors with ImGui style
-IMPLOT3D_API void StyleColorsDark(ImPlot3DStyle* dst = nullptr);    // Set colors with dark style
-IMPLOT3D_API void StyleColorsLight(ImPlot3DStyle* dst = nullptr);   // Set colors with light style
-IMPLOT3D_API void StyleColorsClassic(ImPlot3DStyle* dst = nullptr); // Set colors with classic style
-
-// Temporarily modify a style color. Don't forget to call PopStyleColor!
-IMPLOT3D_API void PushStyleColor(ImPlot3DCol idx, ImU32 col);
-IMPLOT3D_API void PushStyleColor(ImPlot3DCol idx, const ImVec4& col);
-// Undo temporary style color modification(s). Undo multiple pushes at once by increasing count
-IMPLOT3D_API void PopStyleColor(int count = 1);
-
 // Temporarily modify a style variable of float type. Don't forget to call PopStyleVar!
 IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, float val);
 // Temporarily modify a style variable of int type. Don't forget to call PopStyleVar!
@@ -755,60 +700,8 @@ IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, const ImVec2& val);
 // Undo temporary style variable modification(s). Undo multiple pushes at once by increasing count
 IMPLOT3D_API void PopStyleVar(int count = 1);
 
-// Get color
-IMPLOT3D_API ImVec4 GetStyleColorVec4(ImPlot3DCol idx);
-IMPLOT3D_API ImU32 GetStyleColorU32(ImPlot3DCol idx);
-
 // Returns the next marker and advances the marker for the current plot. You need to call this between Begin/EndPlot!
 IMPLOT3D_API ImPlot3DMarker NextMarker();
-
-//-----------------------------------------------------------------------------
-// [SECTION] Colormaps
-//-----------------------------------------------------------------------------
-
-// Item styling is based on colormaps when the relevant ImPlot3DCol_XXX is set to
-// IMPLOT3D_AUTO_COL (default). Several built-in colormaps are available. You can
-// add and then push/pop your own colormaps as well. To permanently set a colormap,
-// modify the Colormap index member of your ImPlot3DStyle.
-
-// Colormap data will be ignored and a custom color will be used if you have done one of the following:
-//     1) Modified an item style color in your ImPlot3DStyle to anything other than IMPLOT3D_AUTO_COL.
-
-// Add a new colormap. The color data will be copied. The colormap can be used by pushing either the returned index or the
-// string name with PushColormap. The colormap name must be unique and the size must be greater than 1. You will receive
-// an assert otherwise! By default colormaps are considered to be qualitative (i.e. discrete). If you want to create a
-// continuous colormap, set #qual=false. This will treat the colors you provide as keys, and ImPlot3D will build a linearly
-// interpolated lookup table. The memory footprint of this table will be exactly ((size-1)*255+1)*4 bytes.
-
-IMPLOT3D_API ImPlot3DColormap AddColormap(const char* name, const ImVec4* cols, int size, bool qual = true);
-IMPLOT3D_API ImPlot3DColormap AddColormap(const char* name, const ImU32* cols, int size, bool qual = true);
-
-// Returns the number of available colormaps (i.e. the built-in + user-added count)
-IMPLOT3D_API int GetColormapCount();
-// Returns a null terminated string name for a colormap given an index. Returns nullptr if index is invalid
-IMPLOT3D_API const char* GetColormapName(ImPlot3DColormap cmap);
-// Returns an index number for a colormap given a valid string name. Returns -1 if name is invalid
-IMPLOT3D_API ImPlot3DColormap GetColormapIndex(const char* name);
-
-// Temporarily switch to one of the built-in (i.e. ImPlot3DColormap_XXX) or user-added colormaps (i.e. a return value of AddColormap). Don't forget to
-// call PopColormap!
-IMPLOT3D_API void PushColormap(ImPlot3DColormap cmap);
-// Push a colormap by string name. Use built-in names such as "Default", "Deep", "Jet", etc. or a string you provided to AddColormap. Don't forget to
-// call PopColormap!
-IMPLOT3D_API void PushColormap(const char* name);
-// Undo temporary colormap modification(s). Undo multiple pushes at once by increasing count
-IMPLOT3D_API void PopColormap(int count = 1);
-
-// Returns the next color from the current colormap and advances the colormap for the current plot
-// Can also be used with no return value to skip colors if desired. You need to call it between Begin/EndPlot!
-IMPLOT3D_API ImVec4 NextColormapColor();
-
-// Returns the size of a colormap
-IMPLOT3D_API int GetColormapSize(ImPlot3DColormap cmap = IMPLOT3D_AUTO);
-// Returns a color from a colormap given an index >= 0 (modulo will be performed)
-IMPLOT3D_API ImVec4 GetColormapColor(int idx, ImPlot3DColormap cmap = IMPLOT3D_AUTO);
-// Sample a color from the current colormap given t between 0 and 1
-IMPLOT3D_API ImVec4 SampleColormap(float t, ImPlot3DColormap cmap = IMPLOT3D_AUTO);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Demo
@@ -822,10 +715,6 @@ IMPLOT3D_API void ShowAllDemos();
 
 // Shows ImPlot3D style editor block (not a window)
 IMPLOT3D_API void ShowStyleEditor(ImPlot3DStyle* ref = nullptr);
-// Shows ImPlot3D style selector and returns true if selection is changed (not a window)
-IMPLOT3D_API bool ShowStyleSelector(const char* label);
-// Shows ImPlot3D colormap selector and returns true if selection is changed (not a window)
-IMPLOT3D_API bool ShowColormapSelector(const char* label);
 
 // Shows ImPlot3D metrics/debug information window.
 IMPLOT3D_API void ShowMetricsWindow(bool* p_popen = nullptr);
@@ -1048,12 +937,6 @@ struct ImPlot3DStyle {
     ImVec2 LegendPadding;      // Legend padding from plot edges
     ImVec2 LegendInnerPadding; // Legend inner padding from legend edges
     ImVec2 LegendSpacing;      // Spacing between legend entries
-    // Colors
-    ImVec4 Colors[ImPlot3DCol_COUNT]; // Array of plot colors
-    inline ImVec4 GetColor(ImPlot3DCol idx) const { return Colors[idx]; }
-    inline void SetColor(ImPlot3DCol idx, const ImVec4& col) { Colors[idx] = col; }
-    // Colormap
-    ImPlot3DColormap Colormap; // The current colormap (ImPlot3DColormap_ enum or index from AddColormap)
     // Constructor
     IMPLOT3D_API ImPlot3DStyle();
     ImPlot3DStyle(const ImPlot3DStyle& other) = default;
