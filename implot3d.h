@@ -55,6 +55,7 @@
 // Forward declarations
 struct ImPlot3DContext;
 struct ImPlot3DStyle;
+struct ImPlot3DInputMap;
 struct ImPlot3DPoint;
 struct ImPlot3DRay;
 struct ImPlot3DPlane;
@@ -483,6 +484,21 @@ IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, const ImVec2& val);
 IMPLOT3D_API void PopStyleVar(int count = 1);
 
 //-----------------------------------------------------------------------------
+// [SECTION] Input Mapping
+//-----------------------------------------------------------------------------
+
+// Provides access to the input mapping of the 3D-only actions (rotation). The actions shared with ImPlot (pan, fit, context menu, zoom) are
+// mapped by ImPlot::GetInputMap().
+IMPLOT3D_API ImPlot3DInputMap& GetInputMap();
+
+// Default input mapping: rotate = RMB drag, reset rotation = RMB double click. Shared actions (see ImPlot::MapInputDefault): pan = LMB drag,
+// fit = LMB double click, context menu = RMB click, zoom = scroll (or MMB drag).
+IMPLOT3D_API void MapInputDefault(ImPlot3DInputMap* dst = nullptr);
+
+// Reversed input mapping: rotate = LMB drag, reset rotation = RMB double click. Use it with ImPlot::MapInputReverse (pan = RMB drag).
+IMPLOT3D_API void MapInputReverse(ImPlot3DInputMap* dst = nullptr);
+
+//-----------------------------------------------------------------------------
 // [SECTION] Demo
 //-----------------------------------------------------------------------------
 // Add implot3d_demo.cpp to your sources to use methods in this section
@@ -711,6 +727,19 @@ struct ImPlot3DStyle {
     IMPLOT3D_API ImPlot3DStyle();
     ImPlot3DStyle(const ImPlot3DStyle& other) = default;
     ImPlot3DStyle& operator=(const ImPlot3DStyle& other) = default;
+};
+
+//-----------------------------------------------------------------------------
+// [SECTION] ImPlot3DInputMap
+//-----------------------------------------------------------------------------
+
+// Input mapping for the 3D-only actions (rotation). Pan, Fit, Menu, ZoomMod and ZoomRate are shared with 2D plots: use ImPlot::GetInputMap().
+// Default values listed. See also MapInputDefault, MapInputReverse.
+struct ImPlot3DInputMap {
+    ImGuiMouseButton Rotate;      // RMB    rotates the plot when dragged
+    int RotateMod;                // none   optional modifier that must be held for rotating
+    ImGuiMouseButton ResetRotate; // RMB    resets the rotation when double clicked (double click an axis plane to align the view with it)
+    IMPLOT3D_API ImPlot3DInputMap();
 };
 
 //-----------------------------------------------------------------------------

@@ -45,7 +45,7 @@
     X(DemoMarkersAndText) X(DemoNaNValues) X(Demo_PerIndexColors) X(DemoBoxScale) X(DemoBoxRotation) X(Demo_LogScale)    \
     X(Demo_SymmetricLogScale) X(DemoTickLabels) X(DemoAxisConstraints) X(DemoEqualAxes) X(DemoAutoFittingData)            \
     X(DemoMousePicking) X(DemoCustomStyles) X(DemoCustomRendering) X(DemoCustomOverlay) X(DemoCustomPerPointStyle)        \
-    X(DemoConfig) X(DemoHelp)
+    X(DemoConfig) X(DemoHelp) X(DemoInputMapping)
 
 namespace ImPlot3D {
 #define DIGEST_DECLARE(name) void name() DIGEST_WEAK;
