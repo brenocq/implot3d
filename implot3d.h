@@ -35,6 +35,7 @@
 
 #pragma once
 #include "imgui.h"
+#include "implot.h" // ImPlot3D extends ImPlot and requires it (see ImPlot3D::CreateContext)
 #ifndef IMGUI_DISABLE
 
 //-----------------------------------------------------------------------------
@@ -488,14 +489,19 @@ namespace ImPlot3D {
 // [SECTION] Context
 //-----------------------------------------------------------------------------
 
-// Creates a new ImPlot3D context. Call this after ImGui::CreateContext
+// Creates a new ImPlot3D context. ImPlot3D extends ImPlot, so call this after ImGui::CreateContext and ImPlot::CreateContext
+// (an ImPlot context must exist). Destroy the contexts in reverse order: ImPlot3D, then ImPlot, then ImGui.
 IMPLOT3D_API ImPlot3DContext* CreateContext();
-// Destroys an ImPlot3D context. Call this before ImGui::DestroyContext. nullptr = destroy current context
+// Destroys an ImPlot3D context. Call this before ImPlot::DestroyContext. nullptr = destroy current context
 IMPLOT3D_API void DestroyContext(ImPlot3DContext* ctx = nullptr);
 // Returns the current ImPlot3D context. nullptr if no context has been set
 IMPLOT3D_API ImPlot3DContext* GetCurrentContext();
-// Sets the current ImPlot3D context
+// Sets the current ImPlot3D context. With multiple ImGui contexts, call ImPlot::SetCurrentContext and ImPlot3D::SetCurrentContext together
 IMPLOT3D_API void SetCurrentContext(ImPlot3DContext* ctx);
+
+// Sets the current **ImGui** context. This is ONLY necessary if you are compiling ImPlot3D as a DLL (not recommended) separate from your ImGui
+// compilation. It sets the global variable GImGui, which is not shared across DLL boundaries. See GImGui documentation in imgui.cpp for more details.
+IMPLOT3D_API void SetImGuiContext(ImGuiContext* ctx);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Begin/End Plot

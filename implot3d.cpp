@@ -48,6 +48,25 @@ Below is a change-log of API breaking changes only. If you are using one of the 
 When you are not sure about an old symbol or function name, try using the Search/Find function of your IDE to look for comments or references in all
 implot3d files. You can read releases logs https://github.com/brenocq/implot3d/releases for more details.
 
+- 2026/11/29 (0.6) - ImPlot3D now depends on ImPlot (implot.h is included by implot3d.h). Add ImPlot's sources (implot.cpp, implot_items.cpp)
+                     to your project, and create the ImPlot context before the ImPlot3D one (destroy them in reverse order).
+                         ```cpp
+                         // Before
+                         ImGui::CreateContext();
+                         ImPlot3D::CreateContext();
+                         ...
+                         ImPlot3D::DestroyContext();
+                         ImGui::DestroyContext();
+
+                         // After
+                         ImGui::CreateContext();
+                         ImPlot::CreateContext();
+                         ImPlot3D::CreateContext();
+                         ...
+                         ImPlot3D::DestroyContext();
+                         ImPlot::DestroyContext();
+                         ImGui::DestroyContext();
+                         ```
 - 2026/04/04 (0.4) - PlotMesh signature changed: the ImPlot3DPoint* overload is deprecated and will be removed in v1.0.
                      A new overload accepting separate coordinate arrays (vtx_xs, vtx_ys, vtx_zs) was added, matching
                      the pattern of PlotLine/PlotScatter/PlotTriangle and supporting Spec.Offset and Spec.Stride.
@@ -162,6 +181,8 @@ ImPlot3DContext* GImPlot3D = nullptr;
 #endif
 
 ImPlot3DContext* CreateContext() {
+    IM_ASSERT_USER_ERROR(ImPlot::GetCurrentContext() != nullptr,
+                         "ImPlot3D extends ImPlot. Call ImPlot::CreateContext() before ImPlot3D::CreateContext() (and destroy the contexts in reverse order).");
     ImPlot3DContext* ctx = IM_NEW(ImPlot3DContext)();
     if (GImPlot3D == nullptr)
         SetCurrentContext(ctx);
@@ -180,6 +201,8 @@ void DestroyContext(ImPlot3DContext* ctx) {
 ImPlot3DContext* GetCurrentContext() { return GImPlot3D; }
 
 void SetCurrentContext(ImPlot3DContext* ctx) { GImPlot3D = ctx; }
+
+void SetImGuiContext(ImGuiContext* ctx) { ImGui::SetCurrentContext(ctx); }
 
 //-----------------------------------------------------------------------------
 // [SECTION] Text Utils
