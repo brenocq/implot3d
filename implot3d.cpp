@@ -126,6 +126,10 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_Log10);
                          int format(double v, char* buff, int size, void* data); // an ImPlotFormatter
                          ```
+- 2026/11/29 (0.6) - Item helpers are now shared with ImPlot (implot_items_internal.h). The compile-time options IMPLOT3D_CUSTOM_NUMERIC_TYPES and
+                     IMPLOT3D_NO_FORCE_INLINE were removed: use IMPLOT_CUSTOM_NUMERIC_TYPES and IMPLOT_NO_FORCE_INLINE, which now also apply to ImPlot3D.
+                     Internal API: the 3D IndexerIdx, GetterConstColor/GetterIdxColor/GetterConstSize/GetterIdxSize, Stride, GetLineRenderProps and
+                     marker tables were removed in favor of ImPlot's; indexers and color/size getters are read with operator[] instead of operator().
 - 2026/04/04 (0.4) - PlotMesh signature changed: the ImPlot3DPoint* overload is deprecated and will be removed in v1.0.
                      A new overload accepting separate coordinate arrays (vtx_xs, vtx_ys, vtx_zs) was added, matching
                      the pattern of PlotLine/PlotScatter/PlotTriangle and supporting Spec.Offset and Spec.Stride.
