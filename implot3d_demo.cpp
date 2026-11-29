@@ -2093,296 +2093,44 @@ void ShowDemoWindow(bool* p_open) {
 // [SECTION] Style Editor
 //-----------------------------------------------------------------------------
 
-// The 3D plots draw with ImPlot's style colors, in this order (the order of the former ImPlot3DCol_ enum)
-static const ImPlotCol StyleEditorColors[] = {
-    ImPlotCol_TitleText, ImPlotCol_InlayText,    ImPlotCol_FrameBg,       ImPlotCol_PlotBg,   ImPlotCol_PlotBorder,
-    ImPlotCol_LegendBg,  ImPlotCol_LegendBorder, ImPlotCol_LegendText,    ImPlotCol_AxisText, ImPlotCol_AxisGrid,
-    ImPlotCol_AxisTick,  ImPlotCol_AxisBg,       ImPlotCol_AxisBgHovered, ImPlotCol_AxisBgActive,
-};
-
+// Colors, colormaps, legend and paddings are ImPlot's (one ImPlotStyle colors 2D and 3D plots); only the 3D-specific variables are edited here
 void ShowStyleEditor(ImPlot3DStyle* ref) {
-    ImPlotContext& gp = *GImPlot; // Colors and colormaps are ImPlot's
+    // ImPlot's editor busts only its own (2D) item cache when a colormap changes; 3D items cache their colors too, so bust when it did
+    ImPlotContext& ip = *GImPlot;
+    const int cmap_prev = ip.Style.Colormap;
+    const int cmap_count_prev = ip.ColormapData.Count;
+    const ImGuiID cmap_keys_prev = ImHashData(ip.ColormapData.Keys.Data, (size_t)ip.ColormapData.Keys.Size * sizeof(ImU32));
+    ImPlot::ShowStyleEditor();
+    if (cmap_prev != ip.Style.Colormap || cmap_count_prev != ip.ColormapData.Count ||
+        cmap_keys_prev != ImHashData(ip.ColormapData.Keys.Data, (size_t)ip.ColormapData.Keys.Size * sizeof(ImU32)))
+        BustItemCache();
 
-    // Handle style internal storage
     ImPlot3DStyle& style = GetStyle();
-    ImPlotStyle& plot_style = ImPlot::GetStyle();
     static ImPlot3DStyle ref_saved_style;
-    static ImPlotStyle ref_saved_plot_style;
     static bool init = true;
-    if (init) {
-        if (ref == nullptr)
-            ref_saved_style = style;
-        ref_saved_plot_style = plot_style;
-    }
+    if (init && ref == nullptr)
+        ref_saved_style = style;
     init = false;
     if (ref == nullptr)
         ref = &ref_saved_style;
 
-    // Handle flash style color
-    static float flash_color_time = 0.5f;
-    static ImPlotCol flash_color_idx = ImPlotCol_COUNT;
-    static ImVec4 flash_color_backup = ImVec4(0, 0, 0, 0);
-    if (flash_color_idx != ImPlotCol_COUNT) {
-        // Flash color
-        ImVec4& color = plot_style.Colors[flash_color_idx];
-        ImGui::ColorConvertHSVtoRGB(ImCos(flash_color_time * 6.0f) * 0.5f + 0.5f, 0.5f, 0.5f, color.x, color.y, color.z);
-        color.w = 1.0f;
-
-        // Decrease timer until zero
-        if ((flash_color_time -= ImGui::GetIO().DeltaTime) <= 0.0f) {
-            // When timer reaches zero, restore the backup color
-            plot_style.Colors[flash_color_idx] = flash_color_backup;
-            flash_color_idx = ImPlotCol_COUNT;
-            flash_color_time = 0.5f;
-        }
-    }
-
-    // Style selector
-    if (ImPlot::ShowStyleSelector("Colors##Selector")) {
-        ref_saved_style = style;
-        ref_saved_plot_style = plot_style;
-    }
-
-    // Save/Revert button
-    if (ImGui::Button("Save Ref")) {
-        *ref = ref_saved_style = style;
-        ref_saved_plot_style = plot_style;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Revert Ref")) {
-        style = *ref;
-        plot_style = ref_saved_plot_style;
-    }
-    ImGui::SameLine();
-    HelpMarker("Save/Revert in local non-persistent storage. Default Colors definition are not affected. "
-               "Use \"Export\" below to save them somewhere.");
-
-    ImGui::Separator();
-
-    if (ImGui::BeginTabBar("##Tabs", ImGuiTabBarFlags_None)) {
-        if (ImGui::BeginTabItem("Variables")) {
-            ImGui::Text("Plot Styling");
-            ImGui::SliderFloat2("PlotDefaultSize", (float*)&style.PlotDefaultSize, 0.0f, 1000, "%.0f");
-            ImGui::SliderFloat2("PlotMinSize", (float*)&style.PlotMinSize, 0.0f, 300, "%.0f");
-            ImGui::SliderFloat2("PlotPadding", (float*)&style.PlotPadding, 0.0f, 20.0f, "%.0f");
-            ImGui::SliderFloat2("LabelPadding", (float*)&style.LabelPadding, 0.0f, 20.0f, "%.0f");
-            ImGui::SliderFloat("ViewScaleFactor", (float*)&style.ViewScaleFactor, 0.1f, 2.0f, "%.2f");
-            ImGui::Text("Legend Styling");
-            ImGui::SliderFloat2("LegendPadding", (float*)&plot_style.LegendPadding, 0.0f, 20.0f, "%.0f");
-            ImGui::SliderFloat2("LegendInnerPadding", (float*)&plot_style.LegendInnerPadding, 0.0f, 10.0f, "%.0f");
-            ImGui::SliderFloat2("LegendSpacing", (float*)&plot_style.LegendSpacing, 0.0f, 5.0f, "%.0f");
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("Colors")) {
-            static int output_dest = 0;
-            static bool output_only_modified = true;
-            if (ImGui::Button("Export")) {
-                if (output_dest == 0)
-                    ImGui::LogToClipboard();
-                else
-                    ImGui::LogToTTY();
-                ImGui::LogText("ImVec4* colors = ImPlot::GetStyle().Colors;\n");
-                for (int c = 0; c < IM_ARRAYSIZE(StyleEditorColors); c++) {
-                    const int i = StyleEditorColors[c];
-                    const ImVec4& col = plot_style.Colors[i];
-                    const char* name = ImPlot::GetStyleColorName(i);
-                    if (!output_only_modified || memcmp(&col, &ref_saved_plot_style.Colors[i], sizeof(ImVec4)) != 0)
-                        ImGui::LogText("colors[ImPlotCol_%s]%*s= ImVec4(%.2ff, %.2ff, %.2ff, %.2ff);\n", name, 15 - (int)strlen(name), "", col.x,
-                                       col.y, col.z, col.w);
-                }
-                ImGui::LogFinish();
-            }
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(120);
-            ImGui::Combo("##output_type", &output_dest, "To Clipboard\0To TTY\0");
-            ImGui::SameLine();
-            ImGui::Checkbox("Only Modified Colors", &output_only_modified);
-
-            static ImGuiTextFilter filter;
-            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 16);
-            filter.Draw("Filter colors");
-
-            static ImGuiColorEditFlags alpha_flags = ImGuiColorEditFlags_AlphaPreviewHalf;
-#if IMGUI_VERSION_NUM < 19173
-            if (ImGui::RadioButton("Opaque", alpha_flags == ImGuiColorEditFlags_None))
-                alpha_flags = ImGuiColorEditFlags_None;
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Alpha", alpha_flags == ImGuiColorEditFlags_AlphaPreview))
-                alpha_flags = ImGuiColorEditFlags_AlphaPreview;
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Both", alpha_flags == ImGuiColorEditFlags_AlphaPreviewHalf))
-                alpha_flags = ImGuiColorEditFlags_AlphaPreviewHalf;
-            ImGui::SameLine();
-#else
-            if (ImGui::RadioButton("Opaque", alpha_flags == ImGuiColorEditFlags_AlphaOpaque))
-                alpha_flags = ImGuiColorEditFlags_AlphaOpaque;
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Alpha", alpha_flags == ImGuiColorEditFlags_None))
-                alpha_flags = ImGuiColorEditFlags_None;
-            ImGui::SameLine();
-            if (ImGui::RadioButton("Both", alpha_flags == ImGuiColorEditFlags_AlphaPreviewHalf))
-                alpha_flags = ImGuiColorEditFlags_AlphaPreviewHalf;
-            ImGui::SameLine();
-#endif
-            HelpMarker("In the color list:\n"
-                       "Left-click on color square to open color picker,\n"
-                       "Right-click to open edit options menu.");
-
-            ImGui::Separator();
-
-            for (int c = 0; c < IM_ARRAYSIZE(StyleEditorColors); c++) {
-                const int i = StyleEditorColors[c];
-                const char* name = ImPlot::GetStyleColorName(i);
-                if (!filter.PassFilter(name))
-                    continue;
-                ImGui::PushID(i);
-
-                // Flash color
-                if (ImGui::Button("?")) {
-                    if (flash_color_idx != ImPlotCol_COUNT)
-                        plot_style.Colors[flash_color_idx] = flash_color_backup;
-                    flash_color_time = 0.5f;
-                    flash_color_idx = (ImPlotCol)i;
-                    flash_color_backup = plot_style.Colors[i];
-                }
-                ImGui::SetItemTooltip("Flash given color to identify places where it is used.");
-                ImGui::SameLine();
-
-                // Handle auto color selection
-                const bool is_auto = ImPlot::IsColorAuto(plot_style.Colors[i]);
-                if (is_auto)
-                    ImGui::BeginDisabled();
-                if (ImGui::Button("Auto"))
-                    plot_style.Colors[i] = IMPLOT_AUTO_COL;
-                if (is_auto)
-                    ImGui::EndDisabled();
-
-                // Color selection
-                ImGui::SameLine();
-                if (ImGui::ColorEdit4("##Color", (float*)&plot_style.Colors[i], ImGuiColorEditFlags_NoInputs | alpha_flags)) {
-                    if (plot_style.Colors[i].w == -1)
-                        plot_style.Colors[i].w = 1;
-                }
-
-                // Save/Revert buttons if color changed
-                if (memcmp(&plot_style.Colors[i], &ref_saved_plot_style.Colors[i], sizeof(ImVec4)) != 0) {
-                    ImGui::SameLine();
-                    if (ImGui::Button("Save"))
-                        ref_saved_plot_style.Colors[i] = plot_style.Colors[i];
-                    ImGui::SameLine();
-                    if (ImGui::Button("Revert"))
-                        plot_style.Colors[i] = ref_saved_plot_style.Colors[i];
-                }
-                ImGui::SameLine();
-                ImGui::TextUnformatted(name);
-                ImGui::PopID();
-            }
-            ImGui::EndTabItem();
-        }
-
-        if (ImGui::BeginTabItem("Colormaps")) {
-            static int output_dest = 0;
-            if (ImGui::Button("Export", ImVec2(75, 0))) {
-                if (output_dest == 0)
-                    ImGui::LogToClipboard();
-                else
-                    ImGui::LogToTTY();
-                int size = ImPlot::GetColormapSize();
-                const char* name = ImPlot::GetColormapName(gp.Style.Colormap);
-                ImGui::LogText("static const ImU32 %s_Data[%d] = {\n", name, size);
-                for (int i = 0; i < size; i++) {
-                    ImU32 col = ImPlot::GetColormapColorU32(i, gp.Style.Colormap);
-                    ImGui::LogText("    %u%s\n", col, i == size - 1 ? "" : ",");
-                }
-                ImGui::LogText("};\nImPlotColormap %s = ImPlot::AddColormap(\"%s\", %s_Data, %d);", name, name, name, size);
-                ImGui::LogFinish();
-            }
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(120);
-            ImGui::Combo("##output_type", &output_dest, "To Clipboard\0To TTY\0");
-            ImGui::SameLine();
-            static bool edit = false;
-            ImGui::Checkbox("Edit Mode", &edit);
-
-            // built-in/added
-            ImGui::Separator();
-            for (int i = 0; i < gp.ColormapData.Count; i++) {
-                ImGui::PushID(i);
-                int size = gp.ColormapData.GetKeyCount(i);
-                bool selected = i == gp.Style.Colormap;
-
-                const char* name = ImPlot::GetColormapName(i);
-                if (!selected)
-                    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.25f);
-                if (ImGui::Button(name, ImVec2(100, 0))) {
-                    gp.Style.Colormap = i;
-                    BustItemCache(); // 2D and 3D plots
-                }
-                if (!selected)
-                    ImGui::PopStyleVar();
-                ImGui::SameLine();
-                ImGui::BeginGroup();
-                if (edit) {
-                    for (int c = 0; c < size; ++c) {
-                        ImGui::PushID(c);
-                        ImVec4 col4 = ImGui::ColorConvertU32ToFloat4(gp.ColormapData.GetKeyColor(i, c));
-                        if (ImGui::ColorEdit4("", &col4.x, ImGuiColorEditFlags_NoInputs)) {
-                            ImU32 col32 = ImGui::ColorConvertFloat4ToU32(col4);
-                            gp.ColormapData.SetKeyColor(i, c, col32);
-                            BustItemCache(); // 2D and 3D plots
-                        }
-                        if ((c + 1) % 12 != 0 && c != size - 1)
-                            ImGui::SameLine();
-                        ImGui::PopID();
-                    }
-                } else {
-                    if (ImPlot::ColormapButton("##", ImVec2(-1, 0), i))
-                        edit = true;
-                }
-                ImGui::EndGroup();
-                ImGui::PopID();
-            }
-
-            static ImVector<ImVec4> custom;
-            if (custom.Size == 0) {
-                custom.push_back(ImVec4(1, 0, 0, 1));
-                custom.push_back(ImVec4(0, 1, 0, 1));
-                custom.push_back(ImVec4(0, 0, 1, 1));
-            }
-            ImGui::Separator();
-            ImGui::BeginGroup();
-            static char name[16] = "MyColormap";
-
-            if (ImGui::Button("+", ImVec2((100 - ImGui::GetStyle().ItemSpacing.x) / 2, 0)))
-                custom.push_back(ImVec4(0, 0, 0, 1));
-            ImGui::SameLine();
-            if (ImGui::Button("-", ImVec2((100 - ImGui::GetStyle().ItemSpacing.x) / 2, 0)) && custom.Size > 2)
-                custom.pop_back();
-            ImGui::SetNextItemWidth(100);
-            ImGui::InputText("##Name", name, 16, ImGuiInputTextFlags_CharsNoBlank);
-            static bool qual = true;
-            ImGui::Checkbox("Qualitative", &qual);
-            if (ImGui::Button("Add", ImVec2(100, 0)) && gp.ColormapData.GetIndex(name) == -1)
-                ImPlot::AddColormap(name, custom.Data, custom.Size, qual);
-
-            ImGui::EndGroup();
-            ImGui::SameLine();
-            ImGui::BeginGroup();
-            for (int c = 0; c < custom.Size; ++c) {
-                ImGui::PushID(c);
-                if (ImGui::ColorEdit4("##Col1", &custom[c].x, ImGuiColorEditFlags_NoInputs)) {
-                }
-                if ((c + 1) % 12 != 0)
-                    ImGui::SameLine();
-                ImGui::PopID();
-            }
-            ImGui::EndGroup();
-
-            ImGui::EndTabItem();
-        }
-
-        ImGui::EndTabBar();
+    ImGui::Spacing();
+    if (ImGui::CollapsingHeader("3D", ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::PushID("ImPlot3DStyle"); // PlotPadding and LabelPadding have the same labels as ImPlot's
+        if (ImGui::Button("Save Ref"))
+            *ref = ref_saved_style = style;
+        ImGui::SameLine();
+        if (ImGui::Button("Revert Ref"))
+            style = *ref;
+        ImGui::SameLine();
+        HelpMarker("Save/Revert the 3D variables in local non-persistent storage. Colors, colormaps and legend are ImPlot's, above.");
+        ImGui::SliderFloat2("PlotDefaultSize", (float*)&style.PlotDefaultSize, 0.0f, 1000, "%.0f");
+        ImGui::SliderFloat2("PlotMinSize", (float*)&style.PlotMinSize, 0.0f, 300, "%.0f");
+        ImGui::SliderFloat2("PlotPadding", (float*)&style.PlotPadding, 0.0f, 20.0f, "%.0f");
+        ImGui::SliderFloat2("LabelPadding", (float*)&style.LabelPadding, 0.0f, 20.0f, "%.0f");
+        ImGui::SliderFloat("ViewScaleFactor", (float*)&style.ViewScaleFactor, 0.1f, 2.0f, "%.2f");
+        ImGui::TextDisabled("3D plots use these sizes, not ImPlot's PlotDefaultSize/PlotMinSize above.");
+        ImGui::PopID();
     }
 }
 
