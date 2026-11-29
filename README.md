@@ -26,7 +26,7 @@
   <img src="https://github.com/brenocq/implot3d/actions/workflows/windows.yml/badge.svg" alt="🪟 Windows"/>
 </div>
 
-ImPlot3D is an extension of [Dear ImGui](https://github.com/ocornut/imgui) that provides easy-to-use, high-performance 3D plotting functionality. Inspired by [ImPlot](https://github.com/epezent/implot), it brings a familiar and intuitive API for developers already acquainted with ImPlot. ImPlot3D is designed for rendering 3D plots with customizable markers, lines, surfaces, and meshes, providing an ideal solution for applications requiring visual representation of 3D data.
+ImPlot3D is an extension of [ImPlot](https://github.com/epezent/implot) that provides easy-to-use, high-performance 3D plotting for [Dear ImGui](https://github.com/ocornut/imgui). It reuses ImPlot's style, colormaps, items, legend and input map, so a project that already uses ImPlot can add 3D plots with the same look and a familiar API. ImPlot3D is designed for rendering 3D plots with customizable markers, lines, surfaces, and meshes, providing an ideal solution for applications requiring visual representation of 3D data.
 
 ## 🚀 Features
 - GPU-accelerated rendering
@@ -83,7 +83,7 @@ ImPlot3D is an extension of [Dear ImGui](https://github.com/ocornut/imgui) that 
 
 
 ## 🛠️ Usage
-The ImPlot3D API is designed to feel very similar to Dear ImGui and ImPlot. You start by calling `ImPlot3D::BeginPlot()` to initialize a 3D plot, followed by plotting various data using the `PlotX` functions (e.g., `PlotLine()` , `PlotScatter()` , `PlotSurface()` ). Finally, you end the plot with ` ImPlot3D::EndPlot()` .
+The ImPlot3D API is designed to feel very similar to Dear ImGui and ImPlot. Create the ImGui, ImPlot and ImPlot3D contexts in that order (see Integration below). You start by calling `ImPlot3D::BeginPlot()` to initialize a 3D plot, followed by plotting various data using the `PlotX` functions (e.g., `PlotLine()` , `PlotScatter()` , `PlotSurface()` ). Finally, you end the plot with ` ImPlot3D::EndPlot()` .
 
 ```cpp
 float x_data[1000] = ...;
@@ -110,7 +110,7 @@ To integrate ImPlot3D into your application, follow these steps:
 
 1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. ImPlot3D extends ImPlot and depends on it (for ImPlot v1.1 or newer, see the `GIT_TAG` in `example/CMakeLists.txt`).
 2. Add the following source files to your project (next to ImPlot's `implot.cpp` and `implot_items.cpp`): `implot3d.h`, `implot3d.cpp`, `implot3d_internal.h`, `implot3d_items.cpp`. Optionally, include `implot3d_demo.cpp` for examples and `implot3d_meshes.cpp` to support pre-loaded meshes. Alternatively, you can get ImPlot3D using [vcpkg](https://vcpkg.link/ports/implot3d).
-3. Create and destroy an ImPlot3DContext alongside your ImGuiContext and ImPlotContext. ImPlot3D requires the ImPlot context to exist, so create it first and destroy it last:
+3. Create and destroy the contexts in this order: ImGui, ImPlot, then ImPlot3D (destroy them in reverse). ImPlot3D requires the ImPlot context to exist, so ImPlot's is created first and destroyed last:
   ```cpp
   ImGui::CreateContext();
   ImPlot::CreateContext();
@@ -123,6 +123,94 @@ To integrate ImPlot3D into your application, follow these steps:
 
 You're now ready to start plotting in 3D!
 
+## 🔄 Migrating to v0.6
+v0.6 is a breaking release: ImPlot3D now builds on ImPlot, so everything the two libraries had in common was removed from ImPlot3D and you use ImPlot's. There are no compatibility shims; the old names stop compiling, and the lists below are the fix. Search and replace covers most of it. The full details are in the API BREAKING CHANGES log at the top of `implot3d.cpp`.
+
+#### Setup
+- Add ImPlot's `implot.cpp` and `implot_items.cpp` to your project (ImPlot v1.2 or newer).
+- Create `ImPlot::CreateContext()` before `ImPlot3D::CreateContext()`, and destroy it after.
+
+```cpp
+// Before
+ImGui::CreateContext();
+ImPlot3D::CreateContext();
+...
+ImPlot3D::DestroyContext();
+ImGui::DestroyContext();
+
+// After
+ImGui::CreateContext();
+ImPlot::CreateContext();
+ImPlot3D::CreateContext();
+...
+ImPlot3D::DestroyContext();
+ImPlot::DestroyContext();
+ImGui::DestroyContext();
+```
+
+#### Colors and colormaps
+- `ImPlot3DCol_XXX` -> `ImPlotCol_XXX`, `ImPlot3DColormap_XXX` -> `ImPlotColormap_XXX`
+- `ImPlot3D::PushStyleColor` / `PopStyleColor` / `GetStyleColorVec4` / `GetStyleColorU32` -> `ImPlot::XXX`
+- `ImPlot3D::StyleColorsAuto/Dark/Light/Classic` and `ShowStyleSelector` -> `ImPlot::XXX`
+- `ImPlot3D::AddColormap` / `PushColormap` / `PopColormap` / `GetColormap*` / `SampleColormap` / `ShowColormapSelector` -> `ImPlot::XXX`
+- `ImPlot3DStyle::Colors` / `GetColor` / `SetColor` -> `ImPlot::GetStyle().Colors`; `ImPlot3DStyle::Colormap` -> `ImPlot::GetStyle().Colormap`
+
+```cpp
+// Before
+ImPlot3D::PushColormap(ImPlot3DColormap_Viridis);
+ImPlot3D::PushStyleColor(ImPlot3DCol_PlotBg, ImVec4(0, 0, 0, 1));
+// After
+ImPlot::PushColormap(ImPlotColormap_Viridis);
+ImPlot::PushStyleColor(ImPlotCol_PlotBg, ImVec4(0, 0, 0, 1));
+```
+
+#### Items and spec
+- `ImPlot3DSpec` -> `ImPlotSpec`, `ImPlot3DProp_XXX` -> `ImPlotProp_XXX`
+- `ImPlot3DMarker_XXX` -> `ImPlotMarker_XXX`, `ImPlot3DItemFlags_XXX` -> `ImPlotItemFlags_XXX`
+- `ImPlot3DLocation_XXX` -> `ImPlotLocation_XXX`, `ImPlot3DCond_XXX` -> `ImPlotCond_XXX`
+- `IMPLOT3D_AUTO` / `IMPLOT3D_AUTO_COL` -> `IMPLOT_AUTO` / `IMPLOT_AUTO_COL`, `ImPlot3D::NextMarker` -> `ImPlot::NextMarker`
+- Removed: `ImPlot3DStyle::LineWeight` / `Marker` / `MarkerSize` / `FillAlpha` (and the matching `ImPlot3DStyleVar_XXX`). Set them per item through `ImPlotSpec`.
+
+```cpp
+// Before
+ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlot3DProp_LineWeight, 2.0f, ImPlot3DProp_Marker, ImPlot3DMarker_Square});
+// After
+ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlotProp_LineWeight, 2.0f, ImPlotProp_Marker, ImPlotMarker_Square});
+```
+
+#### Legend
+- `ImPlot3DLegendFlags_XXX` -> `ImPlotLegendFlags_XXX`; `ImPlot3D::SetupLegend` takes `ImPlotLocation` and `ImPlotLegendFlags`
+- `ImPlotLegendFlags_Horizontal` is `1 << 5` (was `1 << 2`): use the names, never the numbers
+- Removed: `ImPlot3DStyle::LegendPadding` / `LegendInnerPadding` / `LegendSpacing` -> `ImPlot::GetStyle().XXX`
+- New in 3D: `ImPlotLegendFlags_Outside` / `Sort` / `Reverse` / `NoMenus` and ImPlot's right-click legend menu
+
+```cpp
+// Before
+ImPlot3D::SetupLegend(ImPlot3DLocation_North, ImPlot3DLegendFlags_Horizontal);
+// After
+ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
+```
+
+#### Ticks and scales
+- `ImPlot3DScale_XXX` -> `ImPlotScale_XXX` (`Log10` was 1 and is now 2, `SymLog` was 2 and is now 3: use the names)
+- `ImPlot3DFormatter` -> `ImPlotFormatter`, `ImPlot3DTransform` -> `ImPlotTransform`
+- `ImPlotScale_Time` is not supported on 3D axes (it asserts)
+- Internal API: `ImPlot3DTick` / `ImPlot3DTicker` -> `ImPlotTick` / `ImPlotTicker`, the tick and math helpers -> `ImPlot::XXX`, `ImRemap01` -> `ImRemap01Safe`, `ImConstrainInf` -> `ImConstrainInf3D`
+
+#### Build options
+- `IMPLOT3D_CUSTOM_NUMERIC_TYPES` -> `IMPLOT_CUSTOM_NUMERIC_TYPES` (define it for `implot_items.cpp` and `implot3d_items.cpp` alike)
+- `IMPLOT3D_NO_FORCE_INLINE` -> `IMPLOT_NO_FORCE_INLINE`
+
+#### Input map (additive)
+- Nothing to change. New `ImPlot3D::GetInputMap()` (rotation buttons) plus `MapInputDefault` / `MapInputReverse`. Pan, fit, menu and zoom are shared with ImPlot's `ImPlot::GetInputMap()`.
+
+#### Behavior changes
+- `PlotScatter` without a marker now cycles through markers as in ImPlot (it was always a circle).
+- Marker outline and fill follow `MarkerLineColor` / `MarkerFillColor`: an open marker is now `FillAlpha` 0 (or a transparent `MarkerFillColor`).
+- The legend is drawn by ImPlot: it opens ImPlot's right-click menu and `Outside` reserves space in the plot layout.
+- `ImPlot::HideNextItem` and `ImPlot::GetLastItemColor` work on 3D items; `ImPlot3D::BustItemCache` also busts 2D plots.
+- Auto colors: `LegendBorder` follows `PlotBorder`, `LegendText` follows `InlayText` and `AxisGrid` follows `AxisText`, when those are customized.
+
 ## ⚠️ Extremely Important Note
 Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high-density 3D visualizations such as complex surfaces or meshes. This can lead to assertion failures, data truncation, or visual glitches. To avoid these problems, it's recommended to:
 
@@ -133,7 +221,7 @@ Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high
 #### Why ImPlot3D?
 While ImGui excels at building UI, it lacks tools for 3D data visualization. ImPlot3D fills this gap, offering a lightweight, real-time library for 3D plotting, designed with interactivity and ease of use in mind.
 
-Inspired by ImPlot, ImPlot3D provides a similar API, making it easy for existing ImPlot users to adopt. It focuses on real-time, application-level 3D visualizations for debugging, simulations, and data analysis, with performance as a priority.
+Built on top of ImPlot, ImPlot3D provides a similar API and shares ImPlot's style, colormaps, items, legend and input map, making it easy for existing ImPlot users to adopt. It focuses on real-time, application-level 3D visualizations for debugging, simulations, and data analysis, with performance as a priority.
 
 ImPlot is great for 2D visualizations; ImPlot3D extends this power to 3D, offering the same simplicity and speed.
 
@@ -141,7 +229,7 @@ ImPlot is great for 2D visualizations; ImPlot3D extends this power to 3D, offeri
 The API for ImPlot3D is thoroughly commented in `implot3d.h`, and a comprehensive demo file, `implot3d_demo.cpp`, showcases all the features. You are encouraged to explore the demo file as it is regularly updated to reflect new functionality. Additionally, if you're familiar with ImPlot, you'll notice many similarities in usage patterns.
 
 #### How is ImPlot3D different from ImPlot?
-ImPlot3D is highly inspired by ImPlot, so if you're already familiar with ImPlot, you'll feel right at home. However, ImPlot3D is specifically built for 3D visualizations, offering interactive 3D rotations, panning, and scaling.
+ImPlot3D is built on ImPlot, so if you're already familiar with ImPlot, you'll feel right at home. However, ImPlot3D is specifically built for 3D visualizations, offering interactive 3D rotations, panning, and scaling.
 
 #### Do I need ImPlot to use ImPlot3D?
 Yes. ImPlot3D extends ImPlot and depends on it, so add ImPlot to your project (Dear ImGui and ImPlot are all you need) and create the ImPlot context before the ImPlot3D one.
