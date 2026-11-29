@@ -108,7 +108,7 @@ This demo is also [available online](https://traineq.org/implot_demo/src/implot_
 ## ⚙️ Integration
 To integrate ImPlot3D into your application, follow these steps:
 
-1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. ImPlot3D extends ImPlot and depends on it (for ImPlot v1.1 or newer, see the `GIT_TAG` in `example/CMakeLists.txt`).
+1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. ImPlot3D extends ImPlot and depends on it (ImPlot v1.2 or newer, see the `GIT_TAG` in `example/CMakeLists.txt`).
 2. Add the following source files to your project (next to ImPlot's `implot.cpp` and `implot_items.cpp`): `implot3d.h`, `implot3d.cpp`, `implot3d_internal.h`, `implot3d_items.cpp`. Optionally, include `implot3d_demo.cpp` for examples and `implot3d_meshes.cpp` to support pre-loaded meshes. Alternatively, you can get ImPlot3D using [vcpkg](https://vcpkg.link/ports/implot3d).
 3. Create and destroy the contexts in this order: ImGui, ImPlot, then ImPlot3D (destroy them in reverse). ImPlot3D requires the ImPlot context to exist, so ImPlot's is created first and destroyed last:
   ```cpp
