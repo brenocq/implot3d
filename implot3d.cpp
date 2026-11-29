@@ -67,6 +67,20 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          ImPlot::DestroyContext();
                          ImGui::DestroyContext();
                          ```
+- 2026/11/29 (0.6) - Items and the item spec are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
+                     ImPlot3DSpec -> ImPlotSpec, ImPlot3DProp_XXX -> ImPlotProp_XXX, ImPlot3DMarker_XXX -> ImPlotMarker_XXX,
+                     ImPlot3DItemFlags_XXX -> ImPlotItemFlags_XXX, ImPlot3DLocation_XXX -> ImPlotLocation_XXX,
+                     ImPlot3DCond_XXX -> ImPlotCond_XXX, IMPLOT3D_AUTO/IMPLOT3D_AUTO_COL -> IMPLOT_AUTO/IMPLOT_AUTO_COL.
+                     ImPlot3D::NextMarker was removed (ImPlot::NextMarker). ImPlot3DStyleVar_LineWeight/Marker/MarkerSize/FillAlpha
+                     and ImPlot3DStyle::LineWeight/Marker/MarkerSize/FillAlpha were removed: set them per item through ImPlotSpec.
+                     PlotScatter without a marker now uses the next marker of the plot's cycle instead of always a circle, as in ImPlot.
+                     ImPlot::HideNextItem and ImPlot::GetLastItemColor now work on 3D items, and ImPlot3D::BustItemCache also busts 2D plots.
+                         ```cpp
+                         // Before
+                         ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlot3DProp_LineWeight, 2.0f, ImPlot3DProp_Marker, ImPlot3DMarker_Square});
+                         // After
+                         ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlotProp_LineWeight, 2.0f, ImPlotProp_Marker, ImPlotMarker_Square});
+                         ```
 - 2026/11/29 (0.6) - Colormaps and style colors are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
                      ImPlot3DColormap_XXX -> ImPlotColormap_XXX, ImPlot3D::AddColormap/GetColormapCount/GetColormapName/GetColormapIndex/
                      PushColormap/PopColormap/GetColormapSize/GetColormapColor/SampleColormap/ShowColormapSelector -> ImPlot::XXX,
@@ -209,6 +223,8 @@ void DestroyContext(ImPlot3DContext* ctx) {
         ctx = GImPlot3D;
     if (GImPlot3D == ctx)
         SetCurrentContext(nullptr);
+    if (GImPlot != nullptr)
+        GImPlot->PreviousItem = nullptr; // may point into this context's item pools
     IM_DELETE(ctx);
 }
 
@@ -325,41 +341,41 @@ void AddTextCentered(ImDrawList* draw_list, ImVec2 top_center, ImU32 col, const 
 
 static const char* short_legend_location[9] = {"C", "N", "S", "W", "E", "NW", "NE", "SW", "SE"};
 
-static const char* GetShortLegendLocationName(ImPlot3DLocation loc) {
-    if (loc == ImPlot3DLocation_Center)
+static const char* GetShortLegendLocationName(ImPlotLocation loc) {
+    if (loc == ImPlotLocation_Center)
         return short_legend_location[0];
-    if (loc == ImPlot3DLocation_North)
+    if (loc == ImPlotLocation_North)
         return short_legend_location[1];
-    if (loc == ImPlot3DLocation_South)
+    if (loc == ImPlotLocation_South)
         return short_legend_location[2];
-    if (loc == ImPlot3DLocation_West)
+    if (loc == ImPlotLocation_West)
         return short_legend_location[3];
-    if (loc == ImPlot3DLocation_East)
+    if (loc == ImPlotLocation_East)
         return short_legend_location[4];
-    if (loc == ImPlot3DLocation_NorthWest)
+    if (loc == ImPlotLocation_NorthWest)
         return short_legend_location[5];
-    if (loc == ImPlot3DLocation_NorthEast)
+    if (loc == ImPlotLocation_NorthEast)
         return short_legend_location[6];
-    if (loc == ImPlot3DLocation_SouthWest)
+    if (loc == ImPlotLocation_SouthWest)
         return short_legend_location[7];
-    if (loc == ImPlot3DLocation_SouthEast)
+    if (loc == ImPlotLocation_SouthEast)
         return short_legend_location[8];
     return nullptr;
 }
 
-ImVec2 GetLocationPos(const ImRect& outer_rect, const ImVec2& inner_size, ImPlot3DLocation loc, const ImVec2& pad) {
+ImVec2 GetLocationPos(const ImRect& outer_rect, const ImVec2& inner_size, ImPlotLocation loc, const ImVec2& pad) {
     ImVec2 pos;
     // Legend x coordinate
-    if (ImHasFlag(loc, ImPlot3DLocation_West) && !ImHasFlag(loc, ImPlot3DLocation_East))
+    if (ImHasFlag(loc, ImPlotLocation_West) && !ImHasFlag(loc, ImPlotLocation_East))
         pos.x = outer_rect.Min.x + pad.x;
-    else if (!ImHasFlag(loc, ImPlot3DLocation_West) && ImHasFlag(loc, ImPlot3DLocation_East))
+    else if (!ImHasFlag(loc, ImPlotLocation_West) && ImHasFlag(loc, ImPlotLocation_East))
         pos.x = outer_rect.Max.x - pad.x - inner_size.x;
     else
         pos.x = outer_rect.GetCenter().x - inner_size.x * 0.5f;
     // Legend y coordinate
-    if (ImHasFlag(loc, ImPlot3DLocation_North) && !ImHasFlag(loc, ImPlot3DLocation_South))
+    if (ImHasFlag(loc, ImPlotLocation_North) && !ImHasFlag(loc, ImPlotLocation_South))
         pos.y = outer_rect.Min.y + pad.y;
-    else if (!ImHasFlag(loc, ImPlot3DLocation_North) && ImHasFlag(loc, ImPlot3DLocation_South))
+    else if (!ImHasFlag(loc, ImPlotLocation_North) && ImHasFlag(loc, ImPlotLocation_South))
         pos.y = outer_rect.Max.y - pad.y - inner_size.y;
     else
         pos.y = outer_rect.GetCenter().y - inner_size.y * 0.5f;
@@ -368,7 +384,7 @@ ImVec2 GetLocationPos(const ImRect& outer_rect, const ImVec2& inner_size, ImPlot
     return pos;
 }
 
-ImVec2 CalcLegendSize(ImPlot3DItemGroup& items, const ImVec2& pad, const ImVec2& spacing, bool vertical) {
+ImVec2 CalcLegendSize(ImPlotItemGroup& items, const ImVec2& pad, const ImVec2& spacing, bool vertical) {
     const int nItems = items.GetLegendCount();
     const float txt_ht = ImGui::GetTextLineHeight();
     const float icon_size = txt_ht;
@@ -409,7 +425,7 @@ bool ClampLegendRect(ImRect& legend_rect, const ImRect& outer_rect, const ImVec2
     return clamped;
 }
 
-void ShowLegendEntries(ImPlot3DItemGroup& items, const ImRect& legend_bb, const ImVec2& pad, const ImVec2& spacing, bool vertical,
+void ShowLegendEntries(ImPlotItemGroup& items, const ImRect& legend_bb, const ImVec2& pad, const ImVec2& spacing, bool vertical,
                        ImDrawList& draw_list) {
     const float txt_ht = ImGui::GetTextLineHeight();
     const float icon_size = txt_ht;
@@ -425,7 +441,7 @@ void ShowLegendEntries(ImPlot3DItemGroup& items, const ImRect& legend_bb, const 
     // Render legend items
     for (int i = 0; i < num_items; i++) {
         const int idx = i;
-        ImPlot3DItem* item = items.GetLegendItem(idx);
+        ImPlotItem* item = items.GetLegendItem(idx);
         const char* label = items.GetLegendLabel(idx);
         const float label_width = ImGui::CalcTextSize(label, nullptr, true).x;
         const ImVec2 top_left = vertical ? legend_bb.Min + pad + ImVec2(0, i * (txt_ht + spacing.y))
@@ -488,7 +504,7 @@ void RenderLegend() {
     ImDrawList* draw_list = window->DrawList;
     const ImGuiIO& IO = ImGui::GetIO();
 
-    ImPlot3DLegend& legend = plot.Items.Legend;
+    ImPlotLegend& legend = plot.Items.Legend;
     const bool legend_horz = ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal);
     const ImVec2 legend_size = CalcLegendSize(plot.Items, gp.Style.LegendInnerPadding, gp.Style.LegendSpacing, !legend_horz);
     const ImVec2 legend_pos = GetLocationPos(plot.PlotRect, legend_size, legend.Location, gp.Style.LegendPadding);
@@ -575,7 +591,7 @@ void RenderMousePos() {
 
         const ImVec2 size = ImGui::CalcTextSize(builder.c_str());
         // TODO custom location/padding
-        const ImVec2 pos = GetLocationPos(plot.PlotRect, size, ImPlot3DLocation_SouthEast, ImVec2(10, 10));
+        const ImVec2 pos = GetLocationPos(plot.PlotRect, size, ImPlotLocation_SouthEast, ImVec2(10, 10));
         ImDrawList& draw_list = *ImGui::GetWindowDrawList();
         draw_list.AddText(pos, ImPlot::GetStyleColorU32(ImPlotCol_InlayText), builder.c_str());
     }
@@ -1622,7 +1638,7 @@ static const char* axis_labels[3] = {"X-Axis", "Y-Axis", "Z-Axis"};
 static const char* plane_contexts[3] = {"##YZPlaneContext", "##XZPlaneContext", "##XYPlaneContext"};
 static const char* plane_labels[3] = {"YZ-Plane", "XZ-Plane", "XY-Plane"};
 
-bool ShowLegendContextMenu(ImPlot3DLegend& legend, bool visible) {
+bool ShowLegendContextMenu(ImPlotLegend& legend, bool visible) {
     const float s = ImGui::GetFrameHeight();
     bool ret = false;
     if (ImGui::Checkbox("Show", &visible))
@@ -1634,15 +1650,15 @@ bool ShowLegendContextMenu(ImPlot3DLegend& legend, bool visible) {
         legend.Flags &= ~ImPlot3DLegendFlags_Horizontal;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
     // clang-format off
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_NorthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_NorthWest; } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_North) , ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_North;     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_NorthEast), ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_NorthEast; }
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_West), ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_West;      } ImGui::SameLine();
-    if (ImGui::InvisibleButton(GetShortLegendLocationName(ImPlot3DLocation_Center), ImVec2(1.5f*s,s))) {     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_East), ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_East;      }
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_SouthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_SouthWest; } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_South), ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_South;     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlot3DLocation_SouthEast),ImVec2(1.5f*s,s))) { legend.Location = ImPlot3DLocation_SouthEast; }
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_NorthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_NorthWest; } ImGui::SameLine();
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_North) , ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_North;     } ImGui::SameLine();
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_NorthEast), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_NorthEast; }
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_West), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_West;      } ImGui::SameLine();
+    if (ImGui::InvisibleButton(GetShortLegendLocationName(ImPlotLocation_Center), ImVec2(1.5f*s,s))) {     } ImGui::SameLine();
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_East), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_East;      }
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_SouthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_SouthWest; } ImGui::SameLine();
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_South), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_South;     } ImGui::SameLine();
+    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_SouthEast),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_SouthEast; }
     // clang-format on
     ImGui::PopStyleVar();
     return ret;
@@ -1800,7 +1816,11 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     const ImGuiID ID = window->GetID(title_id);
     const bool just_created = gp.Plots.GetByKey(ID) == nullptr;
     gp.CurrentPlot = gp.Plots.GetOrAddByKey(ID);
-    gp.CurrentItems = &gp.CurrentPlot->Items;
+    // Items go through ImPlot's item API, so point it at this plot's items until EndPlot
+    ImPlotContext& ip = *GImPlot;
+    gp.PreviousItems = ip.CurrentItems;
+    ip.CurrentItems = &gp.CurrentPlot->Items;
+    ip.PreviousItem = nullptr;
     ImPlot3DPlot& plot = *gp.CurrentPlot;
 
     // Populate plot
@@ -1820,7 +1840,7 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     plot.PreviousFlags = flags;
     plot.SetupLocked = false;
     plot.OpenContextThisFrame = false;
-    plot.RotationCond = ImPlot3DCond_None;
+    plot.RotationCond = ImPlotCond_None;
 
     // Populate title
     plot.SetTitle(title_id);
@@ -1837,8 +1857,9 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     ImGui::ItemSize(plot.FrameRect);
     if (!ImGui::ItemAdd(plot.FrameRect, plot.ID, &plot.FrameRect)) {
         gp.CurrentPlot = nullptr;
-        gp.CurrentItems = nullptr;
-        gp.CurrentItem = nullptr;
+        ip.CurrentItems = gp.PreviousItems;
+        ip.CurrentItem = nullptr;
+        gp.PreviousItems = nullptr;
         return false;
     }
 
@@ -1962,8 +1983,10 @@ void EndPlot() {
 
     // Reset current plot
     gp.CurrentPlot = nullptr;
-    gp.CurrentItems = nullptr;
-    gp.CurrentItem = nullptr;
+    ImPlotContext& ip = *GImPlot;
+    ip.CurrentItems = gp.PreviousItems;
+    ip.CurrentItem = nullptr;
+    gp.PreviousItems = nullptr;
 
     // Reset the plot items for the next frame
     for (int i = 0; i < plot.Items.GetItemCount(); i++)
@@ -1999,13 +2022,13 @@ void SetupAxis(ImAxis3D idx, const char* label, ImPlot3DAxisFlags flags) {
     axis.SetLabel(label);
 }
 
-void SetupAxisLimits(ImAxis3D idx, double min_lim, double max_lim, ImPlot3DCond cond) {
+void SetupAxisLimits(ImAxis3D idx, double min_lim, double max_lim, ImPlotCond cond) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "SetupAxisLimits() needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
     ImPlot3DPlot& plot = *gp.CurrentPlot;
     ImPlot3DAxis& axis = plot.Axes[idx];
-    if (!plot.Initialized || cond == ImPlot3DCond_Always) {
+    if (!plot.Initialized || cond == ImPlotCond_Always) {
         axis.SetRange(min_lim, max_lim);
         axis.RangeCond = cond;
         axis.FitThisFrame = false;
@@ -2085,7 +2108,7 @@ void SetupAxisScale(ImAxis3D idx, ImPlot3DTransform forward, ImPlot3DTransform i
                          "Setup needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
     ImPlot3DPlot& plot = *gp.CurrentPlot;
     ImPlot3DAxis& axis = plot.Axes[idx];
-    axis.Scale = IMPLOT3D_AUTO;
+    axis.Scale = IMPLOT_AUTO;
     axis.TransformForward = forward;
     axis.TransformInverse = inverse;
     axis.TransformData = data;
@@ -2118,15 +2141,15 @@ void SetupAxes(const char* x_label, const char* y_label, const char* z_label, Im
     SetupAxis(ImAxis3D_Z, z_label, z_flags);
 }
 
-void SetupAxesLimits(double x_min, double x_max, double y_min, double y_max, double z_min, double z_max, ImPlot3DCond cond) {
+void SetupAxesLimits(double x_min, double x_max, double y_min, double y_max, double z_min, double z_max, ImPlotCond cond) {
     SetupAxisLimits(ImAxis3D_X, x_min, x_max, cond);
     SetupAxisLimits(ImAxis3D_Y, y_min, y_max, cond);
     SetupAxisLimits(ImAxis3D_Z, z_min, z_max, cond);
-    if (cond == ImPlot3DCond_Once)
+    if (cond == ImPlotCond_Once)
         GImPlot3D->CurrentPlot->FitThisFrame = false;
 }
 
-void SetupBoxRotation(double elevation, double azimuth, bool animate, ImPlot3DCond cond) {
+void SetupBoxRotation(double elevation, double azimuth, bool animate, ImPlotCond cond) {
     // Convert angles from degrees to radians
     double elev_rad = elevation * IM_PI / 180.0;
     double azim_rad = azimuth * IM_PI / 180.0;
@@ -2135,13 +2158,13 @@ void SetupBoxRotation(double elevation, double azimuth, bool animate, ImPlot3DCo
     SetupBoxRotation(ImPlot3DQuat::FromElAz(elev_rad, azim_rad), animate, cond);
 }
 
-void SetupBoxRotation(ImPlot3DQuat rotation, bool animate, ImPlot3DCond cond) {
+void SetupBoxRotation(ImPlot3DQuat rotation, bool animate, ImPlotCond cond) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "SetupBoxRotation() needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
     ImPlot3DPlot& plot = *gp.CurrentPlot;
 
-    if (!plot.Initialized || cond == ImPlot3DCond_Always) {
+    if (!plot.Initialized || cond == ImPlotCond_Always) {
         if (!animate) {
             plot.Rotation = rotation;
             plot.AnimationTime = 0.0f; // Force any running rotation animation to stop
@@ -2182,12 +2205,11 @@ void SetupBoxScale(double x, double y, double z) {
     plot.Axes[2].NDCScale = z;
 }
 
-void SetupLegend(ImPlot3DLocation location, ImPlot3DLegendFlags flags) {
+void SetupLegend(ImPlotLocation location, ImPlot3DLegendFlags flags) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "SetupLegend() needs to be called after BeginPlot() and before any setup locking functions (e.g. PlotX)!");
-    IM_ASSERT_USER_ERROR(gp.CurrentItems != nullptr, "SetupLegend() needs to be called within an itemized context!");
-    ImPlot3DLegend& legend = gp.CurrentItems->Legend;
+    ImPlotLegend& legend = gp.CurrentPlot->Items.Legend;
     if (legend.PreviousLocation != location)
         legend.Location = location;
     legend.PreviousLocation = location;
@@ -3008,11 +3030,6 @@ struct ImPlot3DStyleVarInfo {
 };
 
 static const ImPlot3DStyleVarInfo GPlot3DStyleVarInfo[] = {
-    // Item style
-    {ImGuiDataType_Float, 1, (ImU32)offsetof(ImPlot3DStyle, LineWeight)}, // ImPlot3DStyleVar_LineWeight
-    {ImGuiDataType_S32, 1, (ImU32)offsetof(ImPlot3DStyle, Marker)},       // ImPlot3DStyleVar_Marker
-    {ImGuiDataType_Float, 1, (ImU32)offsetof(ImPlot3DStyle, MarkerSize)}, // ImPlot3DStyleVar_MarkerSize
-    {ImGuiDataType_Float, 1, (ImU32)offsetof(ImPlot3DStyle, FillAlpha)},  // ImPlot3DStyleVar_FillAlpha
 
     // Plot style
     {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, PlotDefaultSize)}, // ImPlot3DStyleVar_PlotDefaultSize
@@ -3097,27 +3114,9 @@ void PopStyleVar(int count) {
     }
 }
 
-ImPlot3DMarker NextMarker() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    IM_ASSERT_USER_ERROR(gp.CurrentItems != nullptr, "NextMarker() needs to be called between BeginPlot() and EndPlot()!");
-    const int idx = gp.CurrentItems->MarkerIdx % ImPlot3DMarker_COUNT;
-    ++gp.CurrentItems->MarkerIdx;
-    return idx;
-}
-
 //------------------------------------------------------------------------------
 // [SECTION] Colormaps
 //------------------------------------------------------------------------------
-
-ImU32 NextColormapColorU32() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImPlotContext& ip = *GImPlot;
-    IM_ASSERT_USER_ERROR(gp.CurrentItems != nullptr, "NextColormapColor() needs to be called between BeginPlot() and EndPlot()!");
-    int idx = gp.CurrentItems->ColormapIdx % ip.ColormapData.GetKeyCount(ip.Style.Colormap);
-    ImU32 col = ip.ColormapData.GetKeyColor(ip.Style.Colormap, idx);
-    gp.CurrentItems->ColormapIdx++;
-    return col;
-}
 
 //-----------------------------------------------------------------------------
 // [SECTION] Context Utils
@@ -3128,9 +3127,11 @@ void InitializeContext(ImPlot3DContext* ctx) { ResetContext(ctx); }
 void ResetContext(ImPlot3DContext* ctx) {
     ctx->Plots.Clear();
     ctx->CurrentPlot = nullptr;
-    ctx->CurrentItems = nullptr;
-    ctx->CurrentItem = nullptr;
-    ctx->NextItemData.Reset();
+    ctx->PreviousItems = nullptr;
+    ctx->NextItemAutoLine = false;
+    ctx->NextItemAutoFill = false;
+    if (GImPlot != nullptr)
+        GImPlot->PreviousItem = nullptr; // may point into the cleared 3D item pools
     ctx->Style = ImPlot3DStyle();
 }
 
@@ -3139,8 +3140,6 @@ void ResetContext(ImPlot3DContext* ctx) {
 //-----------------------------------------------------------------------------
 
 bool IsColorAuto(const ImVec4& col) { return col.w == -1.0f; }
-
-const ImPlot3DNextItemData& GetItemData() { return GImPlot3D->NextItemData; }
 
 } // namespace ImPlot3D
 
@@ -3729,11 +3728,6 @@ void ImPlot3DPlot::ApplyEqualAspect(ImAxis3D ref_axis) {
 //-----------------------------------------------------------------------------
 
 ImPlot3DStyle::ImPlot3DStyle() {
-    // Item style
-    LineWeight = 1.0f;
-    Marker = ImPlot3DMarker_None;
-    MarkerSize = 4.0f;
-    FillAlpha = 1.0f;
     // Plot style
     PlotDefaultSize = ImVec2(400, 400);
     PlotMinSize = ImVec2(200, 200);
@@ -3953,7 +3947,7 @@ void ImPlot3D::ShowMetricsWindow(bool* p_popen) {
                 int n_items = plot.Items.GetItemCount();
                 if (ImGui::TreeNode("Items", "Items (%d)", n_items)) {
                     for (int i = 0; i < n_items; ++i) {
-                        ImPlot3DItem* item = plot.Items.GetItemByIndex(i);
+                        ImPlotItem* item = plot.Items.GetItemByIndex(i);
                         ImGui::PushID(i);
                         if (ImGui::TreeNode("Item", "Item [0x%08X]", item->ID)) {
                             ImGui::Bullet();

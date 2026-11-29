@@ -125,14 +125,6 @@ template <typename T> void FillRange(ImVector<T>& buffer, int n, T vmin, T vmax)
 } // namespace ImPlot3D
 
 //-----------------------------------------------------------------------------
-// [SECTION] Internal Enumerations
-//-----------------------------------------------------------------------------
-
-enum ImPlot3DMarkerInternal_ {
-    ImPlot3DMarker_Invalid = -3,
-};
-
-//-----------------------------------------------------------------------------
 // [SECTION] Forward Declarations
 //-----------------------------------------------------------------------------
 
@@ -193,111 +185,6 @@ struct ImDrawList3D {
     }
 
     constexpr static unsigned int MaxIdx() { return sizeof(ImDrawIdx) == 2 ? 65535 : 4294967295; }
-};
-
-struct ImPlot3DNextItemData {
-    ImPlot3DSpec Spec;
-    bool RenderLine;
-    bool RenderFill;
-    bool RenderMarkerLine;
-    bool RenderMarkerFill;
-    bool IsAutoFill;
-    bool IsAutoLine;
-    bool Hidden;
-
-    ImPlot3DNextItemData() { Reset(); }
-
-    void Reset() {
-        Spec = ImPlot3DSpec();
-        RenderLine = false;
-        RenderFill = false;
-        RenderMarkerLine = true;
-        RenderMarkerFill = true;
-        IsAutoFill = true;
-        IsAutoLine = true;
-        Hidden = false;
-    }
-};
-
-// State information for plot items
-struct ImPlot3DItem {
-    ImGuiID ID;
-    ImU32 Color;
-    ImPlot3DMarker Marker;
-    int NameOffset;
-    bool Show;
-    bool LegendHovered;
-    bool SeenThisFrame;
-
-    ImPlot3DItem() {
-        ID = 0;
-        Color = IM_COL32_WHITE;
-        Marker = ImPlot3DMarker_None;
-        NameOffset = -1;
-        Show = true;
-        LegendHovered = false;
-        SeenThisFrame = false;
-    }
-    ~ImPlot3DItem() { ID = 0; }
-};
-
-// Holds legend state
-struct ImPlot3DLegend {
-    ImPlot3DLegendFlags Flags;
-    ImPlot3DLegendFlags PreviousFlags;
-    ImPlot3DLocation Location;
-    ImPlot3DLocation PreviousLocation;
-    ImVec2 Scroll;
-    ImVector<int> Indices;
-    ImGuiTextBuffer Labels;
-    ImRect Rect;
-    ImRect RectClamped;
-    bool Hovered;
-    bool Held;
-
-    ImPlot3DLegend() {
-        PreviousFlags = Flags = ImPlot3DLegendFlags_None;
-        Hovered = Held = false;
-        PreviousLocation = Location = ImPlot3DLocation_NorthWest;
-        Scroll = ImVec2(0, 0);
-    }
-
-    void Reset() {
-        Indices.shrink(0);
-        Labels.Buf.shrink(0);
-    }
-};
-
-// Holds items
-struct ImPlot3DItemGroup {
-    ImGuiID ID;
-    ImPool<ImPlot3DItem> ItemPool;
-    ImPlot3DLegend Legend;
-    int ColormapIdx;
-    ImPlot3DMarker MarkerIdx;
-
-    ImPlot3DItemGroup() {
-        ID = 0;
-        ColormapIdx = 0;
-        MarkerIdx = 0;
-    }
-
-    int GetItemCount() const { return ItemPool.GetBufSize(); }
-    ImGuiID GetItemID(const char* label_id) { return ImGui::GetID(label_id); }
-    ImPlot3DItem* GetItem(ImGuiID id) { return ItemPool.GetByKey(id); }
-    ImPlot3DItem* GetItem(const char* label_id) { return GetItem(GetItemID(label_id)); }
-    ImPlot3DItem* GetOrAddItem(ImGuiID id) { return ItemPool.GetOrAddByKey(id); }
-    ImPlot3DItem* GetItemByIndex(int i) { return ItemPool.GetByIndex(i); }
-    int GetItemIndex(ImPlot3DItem* item) { return ItemPool.GetIndex(item); }
-    int GetLegendCount() const { return Legend.Indices.size(); }
-    ImPlot3DItem* GetLegendItem(int i) { return ItemPool.GetByIndex(Legend.Indices[i]); }
-    const char* GetLegendLabel(int i) { return Legend.Labels.Buf.Data + GetLegendItem(i)->NameOffset; }
-    void Reset() {
-        ItemPool.Clear();
-        Legend.Reset();
-        ColormapIdx = 0;
-        MarkerIdx = 0;
-    }
 };
 
 // Tick mark info
@@ -371,7 +258,7 @@ struct ImPlot3DAxis {
     ImPlot3DAxisFlags PreviousFlags;
     // Range
     ImPlot3DRange Range;
-    ImPlot3DCond RangeCond;
+    ImPlotCond RangeCond;
     double NDCScale;
     ImPlot3DScale Scale;
     // Label
@@ -407,7 +294,7 @@ struct ImPlot3DAxis {
         // Range
         Range.Min = 0.0;
         Range.Max = 1.0;
-        RangeCond = ImPlot3DCond_None;
+        RangeCond = ImPlotCond_None;
         // Scale
         NDCScale = 1.0;
         Scale = ImPlot3DScale_Linear;
@@ -432,7 +319,7 @@ struct ImPlot3DAxis {
     }
 
     inline void Reset() {
-        RangeCond = ImPlot3DCond_None;
+        RangeCond = ImPlotCond_None;
         // Scale
         Scale = ImPlot3DScale_Linear;
         TransformForward = TransformInverse = nullptr;
@@ -553,7 +440,7 @@ struct ImPlot3DAxis {
         return Range.Min + t * (Range.Max - Range.Min);
     }
 
-    inline bool IsRangeLocked() const { return RangeCond == ImPlot3DCond_Always; }
+    inline bool IsRangeLocked() const { return RangeCond == ImPlotCond_Always; }
     inline bool IsLockedMin() const { return IsRangeLocked() || ImHasFlag(Flags, ImPlot3DAxisFlags_LockMin); }
     inline bool IsLockedMax() const { return IsRangeLocked() || ImHasFlag(Flags, ImPlot3DAxisFlags_LockMax); }
     inline bool IsLocked() const { return IsLockedMin() && IsLockedMax(); }
@@ -627,7 +514,7 @@ struct ImPlot3DPlot {
     // Rotation & axes & box
     ImPlot3DQuat InitialRotation; // Initial rotation quaternion
     ImPlot3DQuat Rotation;        // Current rotation quaternion
-    ImPlot3DCond RotationCond;
+    ImPlotCond RotationCond;
     ImPlot3DAxis Axes[3]; // X, Y, Z axes
     // Animation
     float AnimationTime;               // Remaining animation time
@@ -642,7 +529,7 @@ struct ImPlot3DPlot {
     // Fit data
     bool FitThisFrame;
     // Items
-    ImPlot3DItemGroup Items;
+    ImPlotItemGroup Items;
     // 3D draw list
     ImDrawList3D DrawList;
     // Misc
@@ -655,7 +542,7 @@ struct ImPlot3DPlot {
         Initialized = false;
         InitialRotation = ImPlot3DQuat(-0.513269, -0.212596, -0.318184, 0.76819);
         Rotation = ImPlot3DQuat(0.0, 0.0, 0.0, 1.0);
-        RotationCond = ImPlot3DCond_None;
+        RotationCond = ImPlotCond_None;
         for (int i = 0; i < 3; i++)
             Axes[i] = ImPlot3DAxis();
         AnimationTime = 0.0f;
@@ -677,7 +564,7 @@ struct ImPlot3DPlot {
     }
     inline bool HasTitle() const { return !Title.empty() && !ImHasFlag(Flags, ImPlot3DFlags_NoTitle); }
     inline const char* GetTitle() const { return Title.Buf.Data; }
-    inline bool IsRotationLocked() const { return RotationCond == ImPlot3DCond_Always; }
+    inline bool IsRotationLocked() const { return RotationCond == ImPlotCond_Always; }
 
     // Extends the fit range of all three axes to include the provided point
     void ExtendFit(const ImPlot3DPoint& point);
@@ -708,9 +595,9 @@ struct ImPlot3DPlot {
 struct ImPlot3DContext {
     ImPool<ImPlot3DPlot> Plots;
     ImPlot3DPlot* CurrentPlot;
-    ImPlot3DItemGroup* CurrentItems;
-    ImPlot3DItem* CurrentItem;
-    ImPlot3DNextItemData NextItemData;
+    ImPlotItemGroup* PreviousItems; // ImPlot's CurrentItems before BeginPlot, restored by EndPlot
+    bool NextItemAutoLine;          // The current item's spec left LineColor automatic (mesh lines are drawn only for explicit colors)
+    bool NextItemAutoFill;          // The current item's spec left FillColor automatic (surfaces then fill from the colormap)
     ImPlot3DStyle Style;
     ImVector<ImGuiStyleMod> StyleModifiers;
 };
@@ -744,28 +631,17 @@ static inline ImU32 CalcTextColor(const ImVec4& bg) {
 }
 static inline ImU32 CalcTextColor(ImU32 bg) { return CalcTextColor(ImGui::ColorConvertU32ToFloat4(bg)); }
 
-// Get styling data for next item (call between BeginItem/EndItem)
-IMPLOT3D_API const ImPlot3DNextItemData& GetItemData();
-
-// Returns the next unused color of ImPlot's current colormap and advances this plot's colormap index
-IMPLOT3D_API ImU32 NextColormapColorU32();
-
 //-----------------------------------------------------------------------------
 // [SECTION] Item Utils
 //-----------------------------------------------------------------------------
 
-// Begins a new item. Returns false if the item should not be plotted
-IMPLOT3D_API bool BeginItem(const char* label_id, const ImPlot3DSpec& spec = ImPlot3DSpec(), const ImVec4& item_col = IMPLOT3D_AUTO_COL,
-                            ImPlot3DMarker item_mkr = ImPlot3DMarker_Invalid);
+// Begins a new item in the current 3D plot: registers it in the plot's ImPlotItemGroup and stages its spec into ImPlot's
+// NextItemData (read it with ImPlot::GetItemData()). Returns false if the item should not be plotted
+IMPLOT3D_API bool BeginItem(const char* label_id, const ImPlotSpec& spec = ImPlotSpec(), const ImVec4& item_col = IMPLOT_AUTO_COL,
+                            ImPlotMarker item_mkr = ImPlotMarker_Invalid);
 IMPLOT3D_API void EndItem();
 
-// Register or get an existing item from the current plot
-IMPLOT3D_API ImPlot3DItem* RegisterOrGetItem(const char* label_id, ImPlot3DItemFlags flags, bool* just_created = nullptr);
-
-// Gets the current item from ImPlot3DContext
-IMPLOT3D_API ImPlot3DItem* GetCurrentItem();
-
-// Busts the cache for every item for every plot in the current context
+// Busts the item cache of every 3D plot and, through ImPlot::BustItemCache, of every 2D plot
 IMPLOT3D_API void BustItemCache();
 
 // TODO move to another place

@@ -135,7 +135,7 @@ void DemoLinePlots() {
     if (ImPlot3D::BeginPlot("Line Plots")) {
         ImPlot3D::SetupAxes("x", "y", "z");
         ImPlot3D::PlotLine("f(x)", xs1, ys1, zs1, 1001);
-        ImPlot3D::PlotLine("g(x)", xs2, ys2, zs2, 20, {ImPlot3DProp_Marker, ImPlot3DMarker_Circle, ImPlot3DProp_Flags, ImPlot3DLineFlags_Segments});
+        ImPlot3D::PlotLine("g(x)", xs2, ys2, zs2, 20, {ImPlotProp_Marker, ImPlotMarker_Circle, ImPlotProp_Flags, ImPlot3DLineFlags_Segments});
         ImPlot3D::EndPlot();
     }
 }
@@ -158,8 +158,8 @@ void DemoScatterPlots() {
 
     if (ImPlot3D::BeginPlot("Scatter Plots")) {
         ImPlot3D::PlotScatter("Data 1", xs1, ys1, zs1, 100);
-        ImPlot3DSpec spec;
-        spec.Marker = ImPlot3DMarker_Square;
+        ImPlotSpec spec;
+        spec.Marker = ImPlotMarker_Square;
         spec.MarkerSize = 6;
         spec.MarkerLineColor = ImPlot::GetColormapColor(1);
         spec.MarkerFillColor = ImPlot::GetColormapColor(1);
@@ -242,10 +242,10 @@ void DemoTrianglePlots() {
         ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -0.5, 1.5);
 
         // Setup pyramid colors
-        ImPlot3DSpec spec;
+        ImPlotSpec spec;
         spec.FillColor = ImPlot::GetColormapColor(0);
         spec.LineColor = ImPlot::GetColormapColor(1);
-        spec.Marker = ImPlot3DMarker_Square;
+        spec.Marker = ImPlotMarker_Square;
         spec.MarkerSize = 3;
         spec.Flags = flags;
 
@@ -309,8 +309,8 @@ void DemoQuadPlots() {
     if (ImPlot3D::BeginPlot("Quad Plots")) {
         ImPlot3D::SetupAxesLimits(-1.5, 1.5, -1.5, 1.5, -1.5, 1.5);
 
-        ImPlot3DSpec spec;
-        spec.Marker = ImPlot3DMarker_Square;
+        ImPlotSpec spec;
+        spec.Marker = ImPlotMarker_Square;
         spec.MarkerSize = 3;
         spec.Flags = flags;
 
@@ -429,10 +429,10 @@ void DemoSurfacePlots() {
     if (ImPlot3D::BeginPlot("Surface Plots", ImVec2(-1, 0), ImPlot3DFlags_NoClip)) {
         ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -1.5, 1.5);
 
-        ImPlot3DSpec spec;
+        ImPlotSpec spec;
         spec.FillAlpha = 0.8f;
         spec.Flags = flags;
-        spec.Marker = ImPlot3DMarker_Square;
+        spec.Marker = ImPlotMarker_Square;
         spec.LineColor = ImPlot::GetColormapColor(1);
         if (selected_fill == 0)
             spec.FillColor = solid_color;
@@ -478,7 +478,7 @@ void DemoMeshPlots() {
     if (ImPlot3D::BeginPlot("Mesh Plots")) {
         ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -1, 1);
 
-        ImPlot3DSpec spec;
+        ImPlotSpec spec;
         spec.Flags = flags;
         spec.Stride = (int)sizeof(ImPlot3DPoint);
         // Set fill style
@@ -486,7 +486,7 @@ void DemoMeshPlots() {
         // Set line style
         spec.LineColor = line_color;
         // Set marker style
-        spec.Marker = ImPlot3DMarker_Square;
+        spec.Marker = ImPlotMarker_Square;
         spec.MarkerSize = 3.0f;
         spec.MarkerLineColor = marker_color;
         spec.MarkerFillColor = marker_color;
@@ -619,11 +619,11 @@ void DemoRealtimePlots() {
         }
 
         ImPlot3D::SetupAxes("Time", "Mouse X", "Mouse Y", flags, flags, flags);
-        ImPlot3D::SetupAxisLimits(ImAxis3D_X, t - 10.0, t, ImPlot3DCond_Always);
-        ImPlot3D::SetupAxisLimits(ImAxis3D_Y, -400, 400, ImPlot3DCond_Once);
-        ImPlot3D::SetupAxisLimits(ImAxis3D_Z, -400, 400, ImPlot3DCond_Once);
+        ImPlot3D::SetupAxisLimits(ImAxis3D_X, t - 10.0, t, ImPlotCond_Always);
+        ImPlot3D::SetupAxisLimits(ImAxis3D_Y, -400, 400, ImPlotCond_Once);
+        ImPlot3D::SetupAxisLimits(ImAxis3D_Z, -400, 400, ImPlotCond_Once);
         ImPlot3D::PlotLine("Mouse", &sdata1.Data[0], &sdata2.Data[0], &sdata3.Data[0], sdata1.Data.size(),
-                           {ImPlot3DProp_Offset, sdata1.Offset, ImPlot3DProp_Stride, sizeof(float)});
+                           {ImPlotProp_Offset, sdata1.Offset, ImPlotProp_Stride, sizeof(float)});
         ImPlot3D::EndPlot();
     }
 }
@@ -759,7 +759,7 @@ void DemoOffsetAndStride() {
         char buff[32];
         for (int s = 0; s < k_spirals; ++s) {
             snprintf(buff, sizeof(buff), "Spiral %d", s);
-            ImPlot3DSpec spec;
+            ImPlotSpec spec;
             spec.Offset = offset;
             spec.Stride = 3 * k_spirals * sizeof(double);
             ImPlot3D::PlotLine(buff, &interleaved_data[s * 3 + 0], &interleaved_data[s * 3 + 1], &interleaved_data[s * 3 + 2], k_points_per, spec);
@@ -771,14 +771,14 @@ void DemoOffsetAndStride() {
 
 void DemoLegendOptions() {
     IMGUI_DEMO_MARKER("Plots/Legend Options");
-    static ImPlot3DLocation loc = ImPlot3DLocation_East;
-    ImGui::CheckboxFlags("North", (unsigned int*)&loc, ImPlot3DLocation_North);
+    static ImPlotLocation loc = ImPlotLocation_East;
+    ImGui::CheckboxFlags("North", (unsigned int*)&loc, ImPlotLocation_North);
     ImGui::SameLine();
-    ImGui::CheckboxFlags("South", (unsigned int*)&loc, ImPlot3DLocation_South);
+    ImGui::CheckboxFlags("South", (unsigned int*)&loc, ImPlotLocation_South);
     ImGui::SameLine();
-    ImGui::CheckboxFlags("West", (unsigned int*)&loc, ImPlot3DLocation_West);
+    ImGui::CheckboxFlags("West", (unsigned int*)&loc, ImPlotLocation_West);
     ImGui::SameLine();
-    ImGui::CheckboxFlags("East", (unsigned int*)&loc, ImPlot3DLocation_East);
+    ImGui::CheckboxFlags("East", (unsigned int*)&loc, ImPlotLocation_East);
 
     static ImPlot3DLegendFlags flags = 0;
 
@@ -856,8 +856,9 @@ void DemoLegendOptions() {
 
 void DemoMarkersAndText() {
     IMGUI_DEMO_MARKER("Plots/Markers and Text");
-    static float mk_size = ImPlot3D::GetStyle().MarkerSize;
-    static float mk_weight = ImPlot3D::GetStyle().LineWeight;
+    static float mk_size = ImPlotSpec().MarkerSize;
+    static float mk_weight = ImPlotSpec().LineWeight;
+    const int marker_count = ImPlotMarker_Asterisk + 1; // Circle to Asterisk; Vertical and Horizontal are left out
     ImGui::DragFloat("Marker Size", &mk_size, 0.1f, 2.0f, 10.0f, "%.2f px");
     ImGui::DragFloat("Marker Weight", &mk_weight, 0.05f, 0.5f, 3.0f, "%.2f px");
 
@@ -865,20 +866,19 @@ void DemoMarkersAndText() {
 
         ImPlot3D::SetupAxes(nullptr, nullptr, nullptr, ImPlot3DAxisFlags_NoDecorations, ImPlot3DAxisFlags_NoDecorations,
                             ImPlot3DAxisFlags_NoDecorations);
-        ImPlot3D::SetupAxesLimits(-0.5, 1.5, -0.5, 1.5, 0, ImPlot3DMarker_COUNT + 1);
+        ImPlot3D::SetupAxesLimits(-0.5, 1.5, -0.5, 1.5, 0, marker_count + 1);
 
         float xs[2] = {0, 0};
         float ys[2] = {0, 0};
-        float zs[2] = {ImPlot3DMarker_COUNT, ImPlot3DMarker_COUNT + 1};
+        float zs[2] = {marker_count, marker_count + 1};
 
         // Filled markers
-        for (int m = 0; m < ImPlot3DMarker_COUNT; ++m) {
-            xs[1] = xs[0] + ImCos(zs[0] / float(ImPlot3DMarker_COUNT) * 2 * IM_PI) * 0.5f;
-            ys[1] = ys[0] + ImSin(zs[0] / float(ImPlot3DMarker_COUNT) * 2 * IM_PI) * 0.5f;
+        for (int m = 0; m < marker_count; ++m) {
+            xs[1] = xs[0] + ImCos(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
+            ys[1] = ys[0] + ImSin(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
 
             ImGui::PushID(m);
-            ImPlot3D::PlotLine("##Filled", xs, ys, zs, 2,
-                               {ImPlot3DProp_Marker, m, ImPlot3DProp_MarkerSize, mk_size, ImPlot3DProp_LineWeight, mk_weight});
+            ImPlot3D::PlotLine("##Filled", xs, ys, zs, 2, {ImPlotProp_Marker, m, ImPlotProp_MarkerSize, mk_size, ImPlotProp_LineWeight, mk_weight});
             ImGui::PopID();
             zs[0]--;
             zs[1]--;
@@ -886,18 +886,17 @@ void DemoMarkersAndText() {
 
         xs[0] = 1;
         ys[0] = 1;
-        zs[0] = ImPlot3DMarker_COUNT;
+        zs[0] = marker_count;
         zs[1] = zs[0] + 1;
 
         // Open markers
-        for (int m = 0; m < ImPlot3DMarker_COUNT; ++m) {
-            xs[1] = xs[0] + ImCos(zs[0] / float(ImPlot3DMarker_COUNT) * 2 * IM_PI) * 0.5f;
-            ys[1] = ys[0] - ImSin(zs[0] / float(ImPlot3DMarker_COUNT) * 2 * IM_PI) * 0.5f;
+        for (int m = 0; m < marker_count; ++m) {
+            xs[1] = xs[0] + ImCos(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
+            ys[1] = ys[0] - ImSin(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
 
             ImGui::PushID(m);
             ImPlot3D::PlotLine("##Open", xs, ys, zs, 2,
-                               {ImPlot3DProp_Marker, m, ImPlot3DProp_MarkerSize, mk_size, ImPlot3DProp_LineWeight, mk_weight, ImPlot3DProp_FillColor,
-                                ImVec4(0, 0, 0, 0)});
+                               {ImPlotProp_Marker, m, ImPlotProp_MarkerSize, mk_size, ImPlotProp_LineWeight, mk_weight, ImPlotProp_FillAlpha, 0.0f});
             ImGui::PopID();
             zs[0]--;
             zs[1]--;
@@ -931,7 +930,7 @@ void DemoNaNValues() {
     ImGui::CheckboxFlags("Skip NaN", (unsigned int*)&flags, ImPlot3DLineFlags_SkipNaN);
 
     if (ImPlot3D::BeginPlot("##NaNValues")) {
-        ImPlot3D::PlotLine("Line", data1, data2, data3, 5, {ImPlot3DProp_Flags, flags, ImPlot3DProp_Marker, ImPlot3DMarker_Square});
+        ImPlot3D::PlotLine("Line", data1, data2, data3, 5, {ImPlotProp_Flags, flags, ImPlotProp_Marker, ImPlotMarker_Square});
         ImPlot3D::EndPlot();
     }
 }
@@ -962,10 +961,10 @@ void Demo_PerIndexColors() {
         colors2[i] = ImGui::GetColorU32(color);
     }
     if (ImPlot3D::BeginPlot("Colorful Lines")) {
-        ImPlot3D::PlotLine("f(x)", xs1, ys1, zs1, 1001, {ImPlot3DProp_LineColors, colors1});
+        ImPlot3D::PlotLine("f(x)", xs1, ys1, zs1, 1001, {ImPlotProp_LineColors, colors1});
         ImPlot3D::PlotLine("g(x)", xs2, ys2, zs2, 20,
-                           {ImPlot3DProp_Marker, ImPlot3DMarker_Circle, ImPlot3DProp_Flags, (int)ImPlot3DLineFlags_Segments, ImPlot3DProp_LineColors,
-                            colors2, ImPlot3DProp_MarkerFillColors, colors2, ImPlot3DProp_MarkerLineColors, colors2});
+                           {ImPlotProp_Marker, ImPlotMarker_Circle, ImPlotProp_Flags, (int)ImPlot3DLineFlags_Segments, ImPlotProp_LineColors, colors2,
+                            ImPlotProp_MarkerFillColors, colors2, ImPlotProp_MarkerLineColors, colors2});
         ImPlot3D::EndPlot();
     }
 
@@ -1002,12 +1001,11 @@ void Demo_PerIndexColors() {
 
     if (ImPlot3D::BeginPlot("Colorful Scatter")) {
         ImPlot3D::PlotScatter("Data 1", xs_scatter1, ys_scatter1, zs_scatter1, 100,
-                              {ImPlot3DProp_MarkerFillColors, colors_scatter1_fill, ImPlot3DProp_MarkerLineColors, colors_scatter1_line,
-                               ImPlot3DProp_MarkerSizes, sizes_scatter1});
+                              {ImPlotProp_MarkerFillColors, colors_scatter1_fill, ImPlotProp_MarkerLineColors, colors_scatter1_line,
+                               ImPlotProp_MarkerSizes, sizes_scatter1});
         ImPlot3D::PlotScatter("Data 2", xs_scatter2, ys_scatter2, zs_scatter2, 50,
-                              {ImPlot3DProp_Marker, ImPlot3DMarker_Square, ImPlot3DProp_MarkerFillColors, colors_scatter2,
-                               ImPlot3DProp_MarkerLineColors, colors_scatter2, ImPlot3DProp_MarkerSizes, sizes_scatter2, ImPlot3DProp_FillAlpha,
-                               0.5f});
+                              {ImPlotProp_Marker, ImPlotMarker_Square, ImPlotProp_MarkerFillColors, colors_scatter2, ImPlotProp_MarkerLineColors,
+                               colors_scatter2, ImPlotProp_MarkerSizes, sizes_scatter2, ImPlotProp_FillAlpha, 0.5f});
         ImPlot3D::EndPlot();
     }
 
@@ -1054,7 +1052,7 @@ void Demo_PerIndexColors() {
     }
     if (ImPlot3D::BeginPlot("Colorful Triangles")) {
         ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -0.5, 1.5);
-        ImPlot3D::PlotTriangle("Pyramid", xs_tri, ys_tri, zs_tri, 18, {ImPlot3DProp_FillColors, colors_tri, ImPlot3DProp_FillAlpha, 0.8f});
+        ImPlot3D::PlotTriangle("Pyramid", xs_tri, ys_tri, zs_tri, 18, {ImPlotProp_FillColors, colors_tri, ImPlotProp_FillAlpha, 0.8f});
         ImPlot3D::EndPlot();
     }
 
@@ -1076,7 +1074,7 @@ void Demo_PerIndexColors() {
     }
     if (ImPlot3D::BeginPlot("Colorful Quads")) {
         ImPlot3D::SetupAxesLimits(-0.5, 1.5, -0.5, 1.5, -0.5, 1.5);
-        ImPlot3D::PlotQuad("Cube", xs_quad, ys_quad, zs_quad, 24, {ImPlot3DProp_FillColors, colors_quad, ImPlot3DProp_FillAlpha, 0.8f});
+        ImPlot3D::PlotQuad("Cube", xs_quad, ys_quad, zs_quad, 24, {ImPlotProp_FillColors, colors_quad, ImPlotProp_FillAlpha, 0.8f});
         ImPlot3D::EndPlot();
     }
 
@@ -1139,7 +1137,7 @@ void Demo_PerIndexColors() {
     if (ImPlot3D::BeginPlot("Gouraud Duck")) {
         ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -1, 1);
         ImPlot3D::PlotMesh("Duck", &duck_vtx[0].x, &duck_vtx[0].y, &duck_vtx[0].z, duck_idx, DUCK_VTX_COUNT, DUCK_IDX_COUNT,
-                           {ImPlot3DProp_Stride, (int)sizeof(ImPlot3DPoint), ImPlot3DProp_FillColors, duck_fill_colors, ImPlot3DProp_Flags,
+                           {ImPlotProp_Stride, (int)sizeof(ImPlot3DPoint), ImPlotProp_FillColors, duck_fill_colors, ImPlotProp_Flags,
                             (int)ImPlot3DMeshFlags_NoLines});
         ImPlot3D::EndPlot();
     }
@@ -1196,19 +1194,19 @@ void DemoBoxRotation() {
     ImGui::SliderFloat("Initial Azimuth", &init_azimuth, -180.0f, 180.0f, "%.1f degrees");
 
     if (ImPlot3D::BeginPlot("##BoxRotation")) {
-        ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -1, 1, ImPlot3DCond_Always);
+        ImPlot3D::SetupAxesLimits(-1, 1, -1, 1, -1, 1, ImPlotCond_Always);
 
         // Set initial rotation
         ImPlot3D::SetupBoxInitialRotation(init_elevation, init_azimuth);
 
         // Set the rotation using the specified elevation and azimuth
         if (changed)
-            ImPlot3D::SetupBoxRotation(elevation, azimuth, animate, ImPlot3DCond_Always);
+            ImPlot3D::SetupBoxRotation(elevation, azimuth, animate, ImPlotCond_Always);
 
         // Plot axis lines
-        ImPlot3D::PlotLine("X-Axis", axis, origin, origin, 2, {ImPlot3DProp_LineColor, ImVec4(0.8f, 0.2f, 0.2f, 1)});
-        ImPlot3D::PlotLine("Y-Axis", origin, axis, origin, 2, {ImPlot3DProp_LineColor, ImVec4(0.2f, 0.8f, 0.2f, 1)});
-        ImPlot3D::PlotLine("Z-Axis", origin, origin, axis, 2, {ImPlot3DProp_LineColor, ImVec4(0.2f, 0.2f, 0.8f, 1)});
+        ImPlot3D::PlotLine("X-Axis", axis, origin, origin, 2, {ImPlotProp_LineColor, ImVec4(0.8f, 0.2f, 0.2f, 1)});
+        ImPlot3D::PlotLine("Y-Axis", origin, axis, origin, 2, {ImPlotProp_LineColor, ImVec4(0.2f, 0.8f, 0.2f, 1)});
+        ImPlot3D::PlotLine("Z-Axis", origin, origin, axis, 2, {ImPlotProp_LineColor, ImVec4(0.2f, 0.2f, 0.8f, 1)});
 
         ImPlot3D::EndPlot();
     }
@@ -1423,8 +1421,8 @@ void DemoMousePicking() {
 
         // Show intersection point
         if (ImGui::IsItemHovered() && !point.IsNaN()) {
-            ImPlot3DSpec spec;
-            spec.Marker = ImPlot3DMarker_Circle;
+            ImPlotSpec spec;
+            spec.Marker = ImPlotMarker_Circle;
             spec.MarkerSize = 5;
             spec.FillColor = ImVec4(1, 1, 0, 1);
             ImPlot3D::PlotScatter("##Intersection", &point.x, &point.y, &point.z, 1, spec);
@@ -1439,8 +1437,8 @@ void DemoMousePicking() {
         // Draw all placed points
         if (!points.empty()) {
             // Plot points
-            ImPlot3DSpec spec;
-            spec.Marker = ImPlot3DMarker_Circle;
+            ImPlotSpec spec;
+            spec.Marker = ImPlotMarker_Circle;
             spec.MarkerSize = 3;
             spec.Stride = sizeof(ImPlot3DPoint);
             ImPlot3D::PlotScatter("Placed Points", &points[0].x, &points[0].y, &points[0].z, (int)points.Size, spec);
@@ -1456,7 +1454,7 @@ void DemoMousePicking() {
                 ray_points.push_back(p1);
                 ray_points.push_back(p2);
             }
-            ImPlot3DSpec spec;
+            ImPlotSpec spec;
             spec.Flags = ImPlot3DLineFlags_Segments;
             spec.Offset = 0;
             spec.Stride = sizeof(ImPlot3DPoint);
@@ -1485,9 +1483,9 @@ void DemoCustomStyles() {
         unsigned int ys[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         unsigned int lin[10] = {8, 8, 9, 7, 8, 8, 8, 9, 7, 8};
         unsigned int dot[10] = {7, 6, 6, 7, 8, 5, 6, 5, 8, 7};
-        ImPlot3D::NextColormapColorU32(); // Skip blue
+        ImPlot::NextColormapColor(); // Skip blue
         ImPlot3D::PlotLine("Line", xs, ys, lin, 10);
-        ImPlot3D::NextColormapColorU32(); // Skip green
+        ImPlot::NextColormapColor(); // Skip green
         ImPlot3D::PlotScatter("Scatter", xs, ys, dot, 10);
         ImPlot3D::EndPlot();
     }
@@ -1737,8 +1735,8 @@ void DemoCustomPerPointStyle() {
             ImVec4(0.0f, 0.0f, 1.0f, 1.0f)  // Blue
         };
 
-        ImPlot3DSpec spec;
-        spec.Marker = ImPlot3DMarker_Circle;
+        ImPlotSpec spec;
+        spec.Marker = ImPlotMarker_Circle;
         spec.MarkerSize = marker_size;
 
         for (int torus = 0; torus < 3; torus++) {
@@ -1767,7 +1765,7 @@ void DemoConfig() {
     ImGui::ShowStyleSelector("ImGui Style");
     ImPlot::ShowStyleSelector("ImPlot3D Style");
     if (ImPlot::ShowColormapSelector("ImPlot3D Colormap"))
-        ImPlot3D::BustItemCache(); // The items of the 3D plots cache their colors
+        ImPlot3D::BustItemCache(); // Items cache their colors; ImPlot's bust doesn't reach 3D plots, ImPlot3D's busts both
     ImGui::Separator();
 
     // Preview plot with 3D spirals
@@ -2052,10 +2050,6 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
 
     if (ImGui::BeginTabBar("##Tabs", ImGuiTabBarFlags_None)) {
         if (ImGui::BeginTabItem("Variables")) {
-            ImGui::Text("Item Styling");
-            ImGui::SliderFloat("LineWeight", &style.LineWeight, 0.0f, 5.0f, "%.1f");
-            ImGui::SliderFloat("MarkerSize", &style.MarkerSize, 2.0f, 10.0f, "%.1f");
-            ImGui::SliderFloat("FillAlpha", &style.FillAlpha, 0.0f, 1.0f, "%.2f");
             ImGui::Text("Plot Styling");
             ImGui::SliderFloat2("PlotDefaultSize", (float*)&style.PlotDefaultSize, 0.0f, 1000, "%.0f");
             ImGui::SliderFloat2("PlotMinSize", (float*)&style.PlotMinSize, 0.0f, 300, "%.0f");
@@ -2212,8 +2206,7 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
                     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.25f);
                 if (ImGui::Button(name, ImVec2(100, 0))) {
                     gp.Style.Colormap = i;
-                    ImPlot::BustItemCache();
-                    BustItemCache();
+                    BustItemCache(); // 2D and 3D plots
                 }
                 if (!selected)
                     ImGui::PopStyleVar();
@@ -2226,8 +2219,7 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
                         if (ImGui::ColorEdit4("", &col4.x, ImGuiColorEditFlags_NoInputs)) {
                             ImU32 col32 = ImGui::ColorConvertFloat4ToU32(col4);
                             gp.ColormapData.SetKeyColor(i, c, col32);
-                            ImPlot::BustItemCache();
-                            BustItemCache();
+                            BustItemCache(); // 2D and 3D plots
                         }
                         if ((c + 1) % 12 != 0 && c != size - 1)
                             ImGui::SameLine();
@@ -2387,10 +2379,6 @@ void StyleSeaborn() {
     colors[ImPlotCol_AxisText] = ImVec4(0.00f, 0.00f, 0.00f, 1.00f);
     colors[ImPlotCol_AxisGrid] = ImVec4(1.00f, 1.00f, 1.00f, 1.00f);
 
-    style.LineWeight = 1.5;
-    style.Marker = ImPlot3DMarker_None;
-    style.MarkerSize = 4;
-    style.FillAlpha = 1.0f;
     style.PlotPadding = ImVec2(12, 12);
     style.LabelPadding = ImVec2(5, 5);
     style.LegendPadding = ImVec2(5, 5);

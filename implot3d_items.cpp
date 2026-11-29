@@ -145,96 +145,36 @@ IMPLOT3D_INLINE void GetLineRenderProps(const ImDrawList3D& draw_list_3d, float&
 //-----------------------------------------------------------------------------
 namespace ImPlot3D {
 
-static const float ITEM_HIGHLIGHT_LINE_SCALE = 2.0f;
-static const float ITEM_HIGHLIGHT_MARK_SCALE = 1.25f;
+template <typename T> int Stride(const ImPlotSpec& spec) { return spec.Stride == IMPLOT_AUTO ? sizeof(T) : spec.Stride; }
 
-template <typename T> int Stride(const ImPlot3DSpec& spec) { return spec.Stride == IMPLOT3D_AUTO ? sizeof(T) : spec.Stride; }
-
-bool BeginItem(const char* label_id, const ImPlot3DSpec& spec, const ImVec4& item_col, ImPlot3DMarker item_mkr) {
+bool BeginItem(const char* label_id, const ImPlotSpec& spec, const ImVec4& item_col, ImPlotMarker item_mkr) {
     ImPlot3DContext& gp = *GImPlot3D;
+    ImPlotContext& ip = *GImPlot;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr, "PlotX() needs to be called between BeginPlot() and EndPlot()!");
-
-    // Lock setup
     SetupLock();
-
-    // Override next data with spec
-    ImPlot3DStyle& style = gp.Style;
-    ImPlot3DNextItemData& n = gp.NextItemData;
-    ImPlot3DSpec& s = n.Spec;
-    s = spec;
-
-    // Register item
+    // Surfaces and meshes need to know whether the user's spec left the colors automatic (staging replaces them)
+    gp.NextItemAutoLine = IsColorAuto(spec.LineColor);
+    gp.NextItemAutoFill = IsColorAuto(spec.FillColor);
     bool just_created;
-    ImPlot3DItem* item = RegisterOrGetItem(label_id, spec.Flags, &just_created);
+    ImPlotItem* item = ImPlot::RegisterOrGetItem(label_id, spec.Flags, &just_created);
     // Set current item
-    gp.CurrentItem = item;
-
-    // Set/override item color
-    if (!IsColorAuto(item_col)) {
-        item->Color = ImGui::ColorConvertFloat4ToU32(item_col);
-    } else if (just_created) {
-        item->Color = NextColormapColorU32();
-    }
-
-    // Set/override item marker
-    if (item_mkr != ImPlot3DMarker_Invalid) {
-        if (item_mkr != ImPlot3DMarker_Auto) {
-            item->Marker = item_mkr;
-        } else if (just_created && item_mkr == ImPlot3DMarker_Auto) {
-            item->Marker = NextMarker();
-        } else if (item_mkr == ImPlot3DMarker_Auto && item->Marker == ImPlot3DMarker_None) {
-            item->Marker = NextMarker();
-        }
-    }
-
-    // Set next item color
-    ImVec4 item_color = ImGui::ColorConvertU32ToFloat4(item->Color);
-    n.IsAutoLine = IsColorAuto(s.LineColor);
-    n.IsAutoFill = IsColorAuto(s.FillColor);
-    s.LineColor = IsColorAuto(s.LineColor) ? item_color : s.LineColor;
-    s.FillColor = IsColorAuto(s.FillColor) ? item_color : s.FillColor;
-    s.MarkerLineColor = IsColorAuto(s.MarkerLineColor) ? s.LineColor : s.MarkerLineColor;
-    s.MarkerFillColor = IsColorAuto(s.MarkerFillColor) ? s.LineColor : s.MarkerFillColor;
-
-    // Set size & weight
-    s.LineWeight = s.LineWeight < 0.0f ? style.LineWeight : s.LineWeight;
-    s.Marker = s.Marker < 0 ? style.Marker : s.Marker;
-    s.MarkerSize = s.MarkerSize < 0.0f ? style.MarkerSize : s.MarkerSize;
-    s.FillAlpha = s.FillAlpha < 0 ? gp.Style.FillAlpha : s.FillAlpha;
-
-    // Apply alpha modifiers
-    s.FillColor.w *= s.FillAlpha;
-    s.MarkerFillColor.w *= s.FillAlpha;
-
-    // Set render flags
-    n.RenderLine = s.LineColor.w > 0 && s.LineWeight > 0;
-    n.RenderFill = s.FillColor.w > 0;
-    n.RenderMarkerLine = s.LineColor.w > 0 && s.LineWeight > 0;
-    n.RenderMarkerFill = s.FillColor.w > 0;
-
-    // Don't render if item is hidden
-    if (!item->Show) {
-        EndItem();
+    ip.CurrentItem = item;
+    // Stage the item (color, hidden, marker, spec, highlight, render flags)
+    if (!ImPlot::SetupItemSpec(item, spec, item_col, item_mkr, just_created, gp.CurrentPlot->Items.Legend.Flags, ip.NextItemData)) {
+        ip.NextItemData.Reset();
+        ip.PreviousItem = item;
+        ip.CurrentItem = nullptr;
         return false;
-    } else {
-        // Legend hover highlight
-        if (item->LegendHovered) {
-            if (!ImHasFlag(gp.CurrentItems->Legend.Flags, ImPlot3DLegendFlags_NoHighlightItem)) {
-                s.LineWeight *= ITEM_HIGHLIGHT_LINE_SCALE;
-                s.MarkerSize *= ITEM_HIGHLIGHT_MARK_SCALE;
-            }
-        }
     }
-
     return true;
 }
 
-template <typename _Getter> bool BeginItemEx(const char* label_id, const _Getter& getter, const ImPlot3DSpec& spec,
-                                             const ImVec4& item_col = IMPLOT3D_AUTO_COL, ImPlot3DMarker item_mkr = ImPlot3DMarker_Invalid) {
+template <typename _Getter> bool BeginItemEx(const char* label_id, const _Getter& getter, const ImPlotSpec& spec,
+                                             const ImVec4& item_col = IMPLOT_AUTO_COL, ImPlotMarker item_mkr = ImPlotMarker_Invalid) {
     if (BeginItem(label_id, spec, item_col, item_mkr)) {
         ImPlot3DContext& gp = *GImPlot3D;
         ImPlot3DPlot& plot = *gp.CurrentPlot;
-        if (plot.FitThisFrame && !ImHasFlag(spec.Flags, ImPlot3DItemFlags_NoFit)) {
+        if (plot.FitThisFrame && !ImHasFlag(spec.Flags, ImPlotItemFlags_NoFit)) {
             for (int i = 0; i < getter.Count; i++)
                 plot.ExtendFit(getter(i));
         }
@@ -244,38 +184,10 @@ template <typename _Getter> bool BeginItemEx(const char* label_id, const _Getter
 }
 
 void EndItem() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    gp.NextItemData.Reset();
-    gp.CurrentItem = nullptr;
-}
-
-ImPlot3DItem* RegisterOrGetItem(const char* label_id, ImPlot3DItemFlags flags, bool* just_created) {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImPlot3DItemGroup& Items = *gp.CurrentItems;
-    ImGuiID id = Items.GetItemID(label_id);
-    if (just_created != nullptr)
-        *just_created = Items.GetItem(id) == nullptr;
-    ImPlot3DItem* item = Items.GetOrAddItem(id);
-
-    // Avoid re-adding the same item to the legend (the legend is reset every frame)
-    if (item->SeenThisFrame)
-        return item;
-    item->SeenThisFrame = true;
-
-    // Add item to the legend
-    int idx = Items.GetItemIndex(item);
-    item->ID = id;
-    if (!ImHasFlag(flags, ImPlot3DItemFlags_NoLegend) && ImGui::FindRenderedTextEnd(label_id, nullptr) != label_id) {
-        Items.Legend.Indices.push_back(idx);
-        item->NameOffset = Items.Legend.Labels.size();
-        Items.Legend.Labels.append(label_id, label_id + strlen(label_id) + 1);
-    }
-    return item;
-}
-
-ImPlot3DItem* GetCurrentItem() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    return gp.CurrentItem;
+    ImPlotContext& ip = *GImPlot;
+    ip.NextItemData.Reset();
+    ip.PreviousItem = ip.CurrentItem;
+    ip.CurrentItem = nullptr;
 }
 
 void BustItemCache() {
@@ -283,7 +195,9 @@ void BustItemCache() {
     for (int p = 0; p < gp.Plots.GetBufSize(); ++p) {
         ImPlot3DPlot& plot = *gp.Plots.GetByIndex(p);
         plot.Items.Reset();
+        plot.Items.MarkerIdx = 0; // ImPlotItemGroup::Reset keeps it; restart the marker cycle like the colors
     }
+    ImPlot::BustItemCache(); // the 2D plots, and ImPlot's PreviousItem, which may point into a 3D item pool
 }
 
 //-----------------------------------------------------------------------------
@@ -841,8 +755,7 @@ template <class _Getter> struct RendererSurfaceFill : RendererBase {
         UV = draw_list_3d._SharedData->TexUvWhitePixel;
 
         // Compute min and max values for the colormap (if not solid fill)
-        const ImPlot3DNextItemData& n = GetItemData();
-        if (n.IsAutoFill) {
+        if (GImPlot3D->NextItemAutoFill) {
             Min = DBL_MAX;
             Max = -DBL_MAX;
             for (int i = 0; i < Getter.Count; i++) {
@@ -869,7 +782,7 @@ template <class _Getter> struct RendererSurfaceFill : RendererBase {
 
         // Compute colors
         ImU32 cols[4] = {Col, Col, Col, Col};
-        const ImPlot3DNextItemData& n = GetItemData();
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
         const int vtx_idx[4] = {x + y * XCount, x + 1 + y * XCount, x + 1 + (y + 1) * XCount, x + (y + 1) * XCount};
         if (n.Spec.FillColors != nullptr) {
             float alpha = n.Spec.FillAlpha;
@@ -879,8 +792,8 @@ template <class _Getter> struct RendererSurfaceFill : RendererBase {
                 cv.w *= alpha;
                 cols[i] = ImGui::ColorConvertFloat4ToU32(cv);
             }
-        } else if (n.IsAutoFill) {
-            float alpha = GImPlot3D->NextItemData.Spec.FillAlpha;
+        } else if (GImPlot3D->NextItemAutoFill) {
+            float alpha = n.Spec.FillAlpha;
             double min = Min;
             double max = Max;
             if (ScaleMin != 0.0 || ScaleMax != 0.0) {
@@ -1241,45 +1154,49 @@ static const ImVec2 MARKER_LINE_ASTERISK[6] = {ImVec2(-SQRT_3_2, -0.5f), ImVec2(
 static const ImVec2 MARKER_LINE_PLUS[4] = {ImVec2(-1, 0), ImVec2(1, 0), ImVec2(0, -1), ImVec2(0, 1)};
 static const ImVec2 MARKER_LINE_CROSS[4] = {ImVec2(-SQRT_1_2, -SQRT_1_2), ImVec2(SQRT_1_2, SQRT_1_2), ImVec2(SQRT_1_2, -SQRT_1_2),
                                             ImVec2(-SQRT_1_2, SQRT_1_2)};
+static const ImVec2 MARKER_LINE_VERTICAL[2] = {ImVec2(0, -1), ImVec2(0, 1)};
+static const ImVec2 MARKER_LINE_HORIZONTAL[2] = {ImVec2(-1, 0), ImVec2(1, 0)};
 
 template <typename _Getter, typename _GetterFillColor, typename _GetterLineColor, typename _GetterSize>
-void RenderMarkers(const _Getter& getter, ImPlot3DMarker marker, bool rend_fill, const _GetterFillColor& col_fill, bool rend_line,
+void RenderMarkers(const _Getter& getter, ImPlotMarker marker, bool rend_fill, const _GetterFillColor& col_fill, bool rend_line,
                    const _GetterLineColor& col_line, const _GetterSize& size, float weight) {
     if (rend_fill) {
         switch (marker) {
-            case ImPlot3DMarker_Circle: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_CIRCLE, 10); break;
-            case ImPlot3DMarker_Square: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_SQUARE, 4); break;
-            case ImPlot3DMarker_Diamond: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_DIAMOND, 4); break;
-            case ImPlot3DMarker_Up: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_UP, 3); break;
-            case ImPlot3DMarker_Down: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_DOWN, 3); break;
-            case ImPlot3DMarker_Left: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_LEFT, 3); break;
-            case ImPlot3DMarker_Right: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_RIGHT, 3); break;
+            case ImPlotMarker_Circle: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_CIRCLE, 10); break;
+            case ImPlotMarker_Square: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_SQUARE, 4); break;
+            case ImPlotMarker_Diamond: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_DIAMOND, 4); break;
+            case ImPlotMarker_Up: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_UP, 3); break;
+            case ImPlotMarker_Down: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_DOWN, 3); break;
+            case ImPlotMarker_Left: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_LEFT, 3); break;
+            case ImPlotMarker_Right: RenderPrimitives3<RendererMarkersFill>(getter, col_fill, size, MARKER_FILL_RIGHT, 3); break;
         }
     }
     if (rend_line) {
         switch (marker) {
-            case ImPlot3DMarker_Circle: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_CIRCLE, 20, weight); break;
-            case ImPlot3DMarker_Square: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_SQUARE, 8, weight); break;
-            case ImPlot3DMarker_Diamond: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_DIAMOND, 8, weight); break;
-            case ImPlot3DMarker_Up: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_UP, 6, weight); break;
-            case ImPlot3DMarker_Down: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_DOWN, 6, weight); break;
-            case ImPlot3DMarker_Left: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_LEFT, 6, weight); break;
-            case ImPlot3DMarker_Right: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_RIGHT, 6, weight); break;
-            case ImPlot3DMarker_Asterisk: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_ASTERISK, 6, weight); break;
-            case ImPlot3DMarker_Plus: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_PLUS, 4, weight); break;
-            case ImPlot3DMarker_Cross: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_CROSS, 4, weight); break;
+            case ImPlotMarker_Circle: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_CIRCLE, 20, weight); break;
+            case ImPlotMarker_Square: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_SQUARE, 8, weight); break;
+            case ImPlotMarker_Diamond: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_DIAMOND, 8, weight); break;
+            case ImPlotMarker_Up: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_UP, 6, weight); break;
+            case ImPlotMarker_Down: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_DOWN, 6, weight); break;
+            case ImPlotMarker_Left: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_LEFT, 6, weight); break;
+            case ImPlotMarker_Right: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_RIGHT, 6, weight); break;
+            case ImPlotMarker_Asterisk: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_ASTERISK, 6, weight); break;
+            case ImPlotMarker_Plus: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_PLUS, 4, weight); break;
+            case ImPlotMarker_Cross: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_CROSS, 4, weight); break;
+            case ImPlotMarker_Vertical: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_VERTICAL, 2, weight); break;
+            case ImPlotMarker_Horizontal: RenderPrimitives3<RendererMarkersLine>(getter, col_line, size, MARKER_LINE_HORIZONTAL, 2, weight); break;
         }
     }
 }
 
 // Convenience wrapper using constant color/size (existing call sites)
-template <typename _Getter> void RenderMarkers(const _Getter& getter, ImPlot3DMarker marker, float size, bool rend_fill, ImU32 col_fill,
-                                               bool rend_line, ImU32 col_line, float weight) {
+template <typename _Getter> void RenderMarkers(const _Getter& getter, ImPlotMarker marker, float size, bool rend_fill, ImU32 col_fill, bool rend_line,
+                                               ImU32 col_line, float weight) {
     RenderMarkers(getter, marker, rend_fill, GetterConstColor(col_fill), rend_line, GetterConstColor(col_line), GetterConstSize(size), weight);
 }
 
-template <typename _Getter> void RenderColoredMarkers(const _Getter& getter, const ImPlot3DNextItemData& n) {
-    const ImPlot3DSpec& s = n.Spec;
+template <typename _Getter> void RenderColoredMarkers(const _Getter& getter, const ImPlotNextItemData& n) {
+    const ImPlotSpec& s = n.Spec;
     const ImU32 col_line = ImGui::GetColorU32(s.MarkerLineColor);
     const ImU32 col_fill = ImGui::GetColorU32(s.MarkerFillColor);
     if (s.MarkerSizes != nullptr) {
@@ -1319,20 +1236,18 @@ template <typename _Getter> void RenderColoredMarkers(const _Getter& getter, con
 // [SECTION] PlotScatter
 //-----------------------------------------------------------------------------
 
-template <typename Getter> void PlotScatterEx(const char* label_id, const Getter& getter, const ImPlot3DSpec& spec) {
-    if (BeginItemEx(label_id, getter, spec, spec.MarkerLineColor, spec.Marker)) {
-        ImPlot3DContext& gp = *GImPlot3D;
-        ImPlot3DNextItemData& n = gp.NextItemData;
-        // Scatter always renders a marker; default to Circle
-        if (n.Spec.Marker == ImPlot3DMarker_None)
-            n.Spec.Marker = ImPlot3DMarker_Circle;
-        if (n.Spec.Marker != ImPlot3DMarker_None)
+template <typename Getter> void PlotScatterEx(const char* label_id, const Getter& getter, const ImPlotSpec& spec) {
+    // Force scatter to render a marker even if none (the next unused marker, as in ImPlot)
+    ImPlotMarker marker = spec.Marker == ImPlotMarker_None ? ImPlotMarker_Auto : spec.Marker;
+    if (BeginItemEx(label_id, getter, spec, spec.MarkerLineColor, marker)) {
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        if (n.RenderMarkers)
             RenderColoredMarkers(getter, n);
         EndItem();
     }
 }
 
-template <typename T> void PlotScatter(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec) {
+template <typename T> void PlotScatter(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec) {
     if (count < 1)
         return;
     int stride = Stride<T>(spec);
@@ -1343,7 +1258,7 @@ template <typename T> void PlotScatter(const char* label_id, const T* xs, const 
 }
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
-    template IMPLOT3D_API void PlotScatter<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec);
+    template IMPLOT3D_API void PlotScatter<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
@@ -1351,10 +1266,10 @@ CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 // [SECTION] PlotLine
 //-----------------------------------------------------------------------------
 
-template <typename _Getter> void PlotLineEx(const char* label_id, const _Getter& getter, const ImPlot3DSpec& spec) {
+template <typename _Getter> void PlotLineEx(const char* label_id, const _Getter& getter, const ImPlotSpec& spec) {
     if (BeginItemEx(label_id, getter, spec, spec.LineColor, spec.Marker)) {
-        const ImPlot3DNextItemData& n = GetItemData();
-        const ImPlot3DSpec& s = n.Spec;
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        const ImPlotSpec& s = n.Spec;
 
         if (getter.Count >= 2 && n.RenderLine) {
             if (ImHasFlag(spec.Flags, ImPlot3DLineFlags_Segments)) {
@@ -1394,13 +1309,13 @@ template <typename _Getter> void PlotLineEx(const char* label_id, const _Getter&
         }
 
         // Render markers
-        if (s.Marker != ImPlot3DMarker_None)
+        if (s.Marker != ImPlotMarker_None)
             RenderColoredMarkers(getter, n);
         EndItem();
     }
 }
 
-IMPLOT3D_TMP void PlotLine(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec) {
+IMPLOT3D_TMP void PlotLine(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec) {
     if (count < 2)
         return;
     int stride = Stride<T>(spec);
@@ -1411,7 +1326,7 @@ IMPLOT3D_TMP void PlotLine(const char* label_id, const T* xs, const T* ys, const
 }
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
-    template IMPLOT3D_API void PlotLine<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec);
+    template IMPLOT3D_API void PlotLine<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
@@ -1419,10 +1334,10 @@ CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 // [SECTION] PlotTriangle
 //-----------------------------------------------------------------------------
 
-template <typename _Getter> void PlotTriangleEx(const char* label_id, const _Getter& getter, const ImPlot3DSpec& spec) {
+template <typename _Getter> void PlotTriangleEx(const char* label_id, const _Getter& getter, const ImPlotSpec& spec) {
     if (BeginItemEx(label_id, getter, spec, spec.FillColor, spec.Marker)) {
-        const ImPlot3DNextItemData& n = GetItemData();
-        const ImPlot3DSpec& s = n.Spec;
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        const ImPlotSpec& s = n.Spec;
 
         // Render fill
         if (getter.Count >= 3 && n.RenderFill && !ImHasFlag(spec.Flags, ImPlot3DTriangleFlags_NoFill)) {
@@ -1443,14 +1358,14 @@ template <typename _Getter> void PlotTriangleEx(const char* label_id, const _Get
         }
 
         // Render markers
-        if (s.Marker != ImPlot3DMarker_None && !ImHasFlag(spec.Flags, ImPlot3DTriangleFlags_NoMarkers))
+        if (s.Marker != ImPlotMarker_None && !ImHasFlag(spec.Flags, ImPlot3DTriangleFlags_NoMarkers))
             RenderColoredMarkers(getter, n);
 
         EndItem();
     }
 }
 
-IMPLOT3D_TMP void PlotTriangle(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec) {
+IMPLOT3D_TMP void PlotTriangle(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec) {
     if (count < 3)
         return;
     int stride = Stride<T>(spec);
@@ -1461,7 +1376,7 @@ IMPLOT3D_TMP void PlotTriangle(const char* label_id, const T* xs, const T* ys, c
 }
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
-    template IMPLOT3D_API void PlotTriangle<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec);
+    template IMPLOT3D_API void PlotTriangle<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
@@ -1469,10 +1384,10 @@ CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 // [SECTION] PlotQuad
 //-----------------------------------------------------------------------------
 
-template <typename _Getter> void PlotQuadEx(const char* label_id, const _Getter& getter, const ImPlot3DSpec& spec) {
+template <typename _Getter> void PlotQuadEx(const char* label_id, const _Getter& getter, const ImPlotSpec& spec) {
     if (BeginItemEx(label_id, getter, spec, spec.FillColor, spec.Marker)) {
-        const ImPlot3DNextItemData& n = GetItemData();
-        const ImPlot3DSpec& s = n.Spec;
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        const ImPlotSpec& s = n.Spec;
 
         // Render fill
         if (getter.Count >= 4 && n.RenderFill && !ImHasFlag(spec.Flags, ImPlot3DQuadFlags_NoFill)) {
@@ -1492,14 +1407,14 @@ template <typename _Getter> void PlotQuadEx(const char* label_id, const _Getter&
         }
 
         // Render markers
-        if (s.Marker != ImPlot3DMarker_None && !ImHasFlag(spec.Flags, ImPlot3DQuadFlags_NoMarkers))
+        if (s.Marker != ImPlotMarker_None && !ImHasFlag(spec.Flags, ImPlot3DQuadFlags_NoMarkers))
             RenderColoredMarkers(getter, n);
 
         EndItem();
     }
 }
 
-IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec) {
+IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec) {
     if (count < 3)
         return;
     int stride = Stride<T>(spec);
@@ -1510,7 +1425,7 @@ IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const
 }
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
-    template IMPLOT3D_API void PlotQuad<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec);
+    template IMPLOT3D_API void PlotQuad<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
@@ -1519,10 +1434,10 @@ CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 //-----------------------------------------------------------------------------
 
 template <typename _Getter> void PlotSurfaceEx(const char* label_id, const _Getter& getter, int x_count, int y_count, double scale_min,
-                                               double scale_max, const ImPlot3DSpec& spec) {
+                                               double scale_max, const ImPlotSpec& spec) {
     if (BeginItemEx(label_id, getter, spec, spec.FillColor, spec.Marker)) {
-        const ImPlot3DNextItemData& n = GetItemData();
-        const ImPlot3DSpec& s = n.Spec;
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        const ImPlotSpec& s = n.Spec;
 
         // Render fill
         if (getter.Count >= 4 && n.RenderFill && !ImHasFlag(spec.Flags, ImPlot3DSurfaceFlags_NoFill)) {
@@ -1541,7 +1456,7 @@ template <typename _Getter> void PlotSurfaceEx(const char* label_id, const _Gett
         }
 
         // Render markers
-        if (s.Marker != ImPlot3DMarker_None && !ImHasFlag(spec.Flags, ImPlot3DSurfaceFlags_NoMarkers))
+        if (s.Marker != ImPlotMarker_None && !ImHasFlag(spec.Flags, ImPlot3DSurfaceFlags_NoMarkers))
             RenderColoredMarkers(getter, n);
 
         EndItem();
@@ -1549,7 +1464,7 @@ template <typename _Getter> void PlotSurfaceEx(const char* label_id, const _Gett
 }
 
 IMPLOT3D_TMP void PlotSurface(const char* label_id, const T* xs, const T* ys, const T* zs, int x_count, int y_count, double scale_min,
-                              double scale_max, const ImPlot3DSpec& spec) {
+                              double scale_max, const ImPlotSpec& spec) {
     int count = x_count * y_count;
     if (count < 4)
         return;
@@ -1562,7 +1477,7 @@ IMPLOT3D_TMP void PlotSurface(const char* label_id, const T* xs, const T* ys, co
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
     template IMPLOT3D_API void PlotSurface<T>(const char* label_id, const T* xs, const T* ys, const T* zs, int x_count, int y_count,                 \
-                                              double scale_min, double scale_max, const ImPlot3DSpec& spec);
+                                              double scale_min, double scale_max, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
@@ -1571,10 +1486,10 @@ CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 //-----------------------------------------------------------------------------
 
 template <typename _VtxGetter, typename _TriGetter>
-void PlotMeshEx(const char* label_id, const _VtxGetter& getter, const _TriGetter& getter_triangles, const ImPlot3DSpec& spec) {
+void PlotMeshEx(const char* label_id, const _VtxGetter& getter, const _TriGetter& getter_triangles, const ImPlotSpec& spec) {
     if (BeginItemEx(label_id, getter, spec, spec.FillColor, spec.Marker)) {
-        const ImPlot3DNextItemData& n = GetItemData();
-        const ImPlot3DSpec& s = n.Spec;
+        const ImPlotNextItemData& n = ImPlot::GetItemData();
+        const ImPlotSpec& s = n.Spec;
 
         // Render fill
         if (getter.Count >= 3 && n.RenderFill && !ImHasFlag(spec.Flags, ImPlot3DMeshFlags_NoFill)) {
@@ -1585,7 +1500,7 @@ void PlotMeshEx(const char* label_id, const _VtxGetter& getter, const _TriGetter
         }
 
         // Render lines
-        if (getter.Count >= 2 && n.RenderLine && !n.IsAutoLine && !ImHasFlag(spec.Flags, ImPlot3DMeshFlags_NoLines)) {
+        if (getter.Count >= 2 && n.RenderLine && !GImPlot3D->NextItemAutoLine && !ImHasFlag(spec.Flags, ImPlot3DMeshFlags_NoLines)) {
             if (s.LineColors != nullptr)
                 RenderPrimitives2<RendererLineSegments>(GetterTriangleLines<_TriGetter>(getter_triangles),
                                                         GetterIdxColor(s.LineColors, getter_triangles.Count), s.LineWeight);
@@ -1595,7 +1510,7 @@ void PlotMeshEx(const char* label_id, const _VtxGetter& getter, const _TriGetter
         }
 
         // Render markers
-        if (s.Marker != ImPlot3DMarker_None && !ImHasFlag(spec.Flags, ImPlot3DMeshFlags_NoMarkers))
+        if (s.Marker != ImPlotMarker_None && !ImHasFlag(spec.Flags, ImPlot3DMeshFlags_NoMarkers))
             RenderColoredMarkers(getter, n);
 
         EndItem();
@@ -1603,7 +1518,7 @@ void PlotMeshEx(const char* label_id, const _VtxGetter& getter, const _TriGetter
 }
 
 IMPLOT3D_TMP void PlotMesh(const char* label_id, const T* vtx_xs, const T* vtx_ys, const T* vtx_zs, const unsigned int* idxs, int vtx_count,
-                           int idx_count, const ImPlot3DSpec& spec) {
+                           int idx_count, const ImPlotSpec& spec) {
     if (vtx_count < 3 || idx_count < 3)
         return;
     int stride = Stride<T>(spec);
@@ -1618,12 +1533,12 @@ IMPLOT3D_TMP void PlotMesh(const char* label_id, const T* vtx_xs, const T* vtx_y
 
 #define INSTANTIATE_MACRO(T)                                                                                                                         \
     template IMPLOT3D_API void PlotMesh<T>(const char* label_id, const T* vtx_xs, const T* vtx_ys, const T* vtx_zs, const unsigned int* idxs,        \
-                                           int vtx_count, int idx_count, const ImPlot3DSpec& spec);
+                                           int vtx_count, int idx_count, const ImPlotSpec& spec);
 CALL_INSTANTIATE_FOR_NUMERIC_TYPES()
 #undef INSTANTIATE_MACRO
 
-void PlotMesh(const char* label_id, const ImPlot3DPoint* vtx, const unsigned int* idxs, int vtx_count, int idx_count, const ImPlot3DSpec& spec) {
-    ImPlot3DSpec s = spec;
+void PlotMesh(const char* label_id, const ImPlot3DPoint* vtx, const unsigned int* idxs, int vtx_count, int idx_count, const ImPlotSpec& spec) {
+    ImPlotSpec s = spec;
     s.Offset = 0;
     s.Stride = (int)sizeof(ImPlot3DPoint);
     PlotMesh<double>(label_id, &vtx->x, &vtx->y, &vtx->z, idxs, vtx_count, idx_count, s);
@@ -1634,7 +1549,7 @@ void PlotMesh(const char* label_id, const ImPlot3DPoint* vtx, const unsigned int
 //-----------------------------------------------------------------------------
 
 IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const ImPlot3DPoint& center, const ImPlot3DPoint& axis_u,
-                            const ImPlot3DPoint& axis_v, const ImVec2& uv0, const ImVec2& uv1, const ImVec4& tint_col, const ImPlot3DSpec& spec) {
+                            const ImPlot3DPoint& axis_v, const ImVec2& uv0, const ImVec2& uv1, const ImVec4& tint_col, const ImPlotSpec& spec) {
     // Compute corners from center and axes
     ImPlot3DPoint p0 = center - axis_u - axis_v; // Bottom-left
     ImPlot3DPoint p1 = center + axis_u - axis_v; // Bottom-right
@@ -1653,7 +1568,7 @@ IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const Im
 
 IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const ImPlot3DPoint& p0, const ImPlot3DPoint& p1, const ImPlot3DPoint& p2,
                             const ImPlot3DPoint& p3, const ImVec2& uv0, const ImVec2& uv1, const ImVec2& uv2, const ImVec2& uv3,
-                            const ImVec4& tint_col, const ImPlot3DSpec& spec) {
+                            const ImVec4& tint_col, const ImPlotSpec& spec) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr, "PlotImage() needs to be called between BeginPlot() and EndPlot()!");
     SetupLock();
@@ -1669,7 +1584,7 @@ IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const Im
 
     if (BeginItemEx(label_id, getter, spec, tint_col, spec.Marker)) {
         ImU32 tint_col32 = ImGui::ColorConvertFloat4ToU32(tint_col);
-        GetCurrentItem()->Color = tint_col32;
+        ImPlot::GetCurrentItem()->Color = tint_col32;
 
         // Render image
         bool is_transparent = (tint_col32 & IM_COL32_A_MASK) == 0;
@@ -1707,7 +1622,7 @@ void PlotText(const char* text, double x, double y, double z, double angle, cons
     AddTextRotated(GetPlotDrawList(), p, (float)angle, ImPlot::GetStyleColorU32(ImPlotCol_InlayText), text);
 }
 
-void PlotDummy(const char* label_id, const ImPlot3DSpec& spec) {
+void PlotDummy(const char* label_id, const ImPlotSpec& spec) {
     // Pick the first non-auto color from the spec to override the legend icon color
     ImVec4 item_col = spec.LineColor;
     if (IsColorAuto(item_col))
