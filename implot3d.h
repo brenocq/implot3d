@@ -79,7 +79,6 @@ typedef int ImPlot3DSurfaceFlags;  // -> ImPlot3DSurfaceFlags_  // Flags: Surfac
 typedef int ImPlot3DMeshFlags;     // -> ImPlot3DMeshFlags_     // Flags: Mesh plot flags
 typedef int ImPlot3DImageFlags;    // -> ImPlot3DImageFlags_    // Flags: Image plot flags
 typedef int ImPlot3DDummyFlags;    // -> ImPlot3DDummyFlags_    // Flags: Dummy flags
-typedef int ImPlot3DLegendFlags;   // -> ImPlot3DLegendFlags_   // Flags: Legend flags
 typedef int ImPlot3DAxisFlags;     // -> ImPlot3DAxisFlags_     // Flags: Axis flags
 
 // Fallback for ImGui versions before v1.92: define ImTextureRef as ImTextureID
@@ -116,10 +115,6 @@ enum ImPlot3DStyleVar_ {
     ImPlot3DStyleVar_PlotPadding,     // ImVec2, padding between widget frame and plot area, labels, or outside legends (i.e. main padding)
     ImPlot3DStyleVar_LabelPadding,    // ImVec2, padding between axes labels, tick labels, and plot edge
     ImPlot3DStyleVar_ViewScaleFactor, // float, scale factor for 3D view, you can use it to make the whole plot larger or smaller
-    // Legend style
-    ImPlot3DStyleVar_LegendPadding,      // ImVec2, legend padding from plot edges
-    ImPlot3DStyleVar_LegendInnerPadding, // ImVec2, legend inner padding from legend edges
-    ImPlot3DStyleVar_LegendSpacing,      // ImVec2, spacing between legend entries
     ImPlot3DStyleVar_COUNT
 };
 
@@ -190,14 +185,6 @@ enum ImPlot3DImageFlags_ {
 // Flags for PlotDummy
 enum ImPlot3DDummyFlags_ {
     ImPlot3DDummyFlags_None = 0 // Default
-};
-
-// Flags for legends
-enum ImPlot3DLegendFlags_ {
-    ImPlot3DLegendFlags_None = 0,                 // Default
-    ImPlot3DLegendFlags_NoButtons = 1 << 0,       // Legend icons will not function as hide/show buttons
-    ImPlot3DLegendFlags_NoHighlightItem = 1 << 1, // Plot items will not be highlighted when their legend entry is hovered
-    ImPlot3DLegendFlags_Horizontal = 1 << 2,      // Legend entries will be displayed horizontally
 };
 
 // Flags for axis
@@ -376,7 +363,7 @@ IMPLOT3D_API void SetupBoxInitialRotation(ImPlot3DQuat rotation);
 IMPLOT3D_API void SetupBoxScale(double x, double y, double z);
 
 // Sets up the plot legend location and flags
-IMPLOT3D_API void SetupLegend(ImPlotLocation location, ImPlot3DLegendFlags flags = 0);
+IMPLOT3D_API void SetupLegend(ImPlotLocation location, ImPlotLegendFlags flags = 0);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Plot Items
@@ -741,10 +728,6 @@ struct ImPlot3DStyle {
     ImVec2 PlotPadding;     // Padding between widget frame and plot area
     ImVec2 LabelPadding;    // Padding between axes labels, tick labels, and plot edge
     float ViewScaleFactor;  // Scale factor for 3D view
-    // Legend style
-    ImVec2 LegendPadding;      // Legend padding from plot edges
-    ImVec2 LegendInnerPadding; // Legend inner padding from legend edges
-    ImVec2 LegendSpacing;      // Spacing between legend entries
     // Constructor
     IMPLOT3D_API ImPlot3DStyle();
     ImPlot3DStyle(const ImPlot3DStyle& other) = default;
