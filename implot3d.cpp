@@ -2138,7 +2138,8 @@ void HandleInput(ImPlot3DPlot& plot) {
     if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoInputs))
         return;
 
-    ImPlot3DContext& gp = *GImPlot3D;
+    const ImPlot3DInputMap& input_map = GImPlot3D->InputMap; // Rotate (3D only)
+    const ImPlotInputMap& plot_map = ImPlot::GetInputMap();  // Pan, Fit, Menu, ZoomMod and ZoomRate (shared with ImPlot)
     ImGuiIO& IO = ImGui::GetIO();
 
     // clang-format off
@@ -2155,8 +2156,12 @@ void HandleInput(ImPlot3DPlot& plot) {
 #endif
 
     // State
-    const ImVec2 rot_drag = ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) ? ImGui::GetMouseDragDelta(gp.InputMap.Rotate) : ImVec2(0, 0);
+    const ImVec2 rot_drag = ImHasFlag(IO.KeyMods, input_map.RotateMod) ? ImGui::GetMouseDragDelta(input_map.Rotate) : ImVec2(0, 0);
     const bool rotating = ImLengthSqr(rot_drag) > MOUSE_CURSOR_DRAG_THRESHOLD;
+    const bool menu_dragging = ImLengthSqr(ImGui::GetMouseDragDelta(plot_map.Menu)) > MOUSE_CURSOR_DRAG_THRESHOLD;
+    // The middle button zooms by dragging and fits by double clicking, unless it is mapped to another drag or click action
+    const bool middle_zoom = ImHasFlag(IO.KeyMods, plot_map.ZoomMod) && plot_map.Pan != ImGuiMouseButton_Middle &&
+                             input_map.Rotate != ImGuiMouseButton_Middle && plot_map.Menu != ImGuiMouseButton_Middle;
     const bool axis_equal = ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
     const bool allow_rotate = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoRotate);
     const bool allow_pan = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoPan);
@@ -2181,8 +2186,7 @@ void HandleInput(ImPlot3DPlot& plot) {
     }
 
     // If the user is no longer pressing the translation/zoom buttons, set axes as not held
-    if (!(ImHasFlag(IO.KeyMods, gp.InputMap.PanMod) && ImGui::IsMouseDown(gp.InputMap.Pan)) &&
-        !(ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod) && ImGui::IsMouseDown(ImGuiMouseButton_Middle))) {
+    if (!(ImHasFlag(IO.KeyMods, plot_map.PanMod) && ImGui::IsMouseDown(plot_map.Pan)) && !(middle_zoom && ImGui::IsMouseDown(ImGuiMouseButton_Middle))) {
         for (int i = 0; i < 3; i++)
             plot.Axes[i].Held = false;
     }
@@ -2268,8 +2272,7 @@ void HandleInput(ImPlot3DPlot& plot) {
     // AUTO FIT -------------------------------------------------------------------
 
     // Handle translation/zoom fit with double click
-    if (plot_clicked && (ImGui::IsMouseDoubleClicked(gp.InputMap.Fit) ||
-                         (ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod) && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle))) &&
+    if (plot_clicked && (ImGui::IsMouseDoubleClicked(plot_map.Fit) || (middle_zoom && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Middle))) &&
         (allow_pan && allow_zoom)) {
         plot.FitThisFrame = true;
         for (int i = 0; i < 3; i++)
@@ -2283,14 +2286,10 @@ void HandleInput(ImPlot3DPlot& plot) {
             plot.Axes[i].FitThisFrame = true;
         }
 
-    // cancel due to DND activity
-    if (GImGui->DragDropActive || ImHasFlag(IO.KeyMods, gp.InputMap.OverrideMod))
-        return;
-
     // TRANSLATION -------------------------------------------------------------------
 
-    // Handle translation with right mouse button
-    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.PanMod) && ImGui::IsMouseDown(gp.InputMap.Pan) && allow_pan) {
+    // Handle translation with the pan button
+    if (plot.Held && ImHasFlag(IO.KeyMods, plot_map.PanMod) && ImGui::IsMouseDown(plot_map.Pan) && allow_pan) {
         ImVec2 delta(IO.MouseDelta.x, IO.MouseDelta.y);
 
         if (plot.Axes[0].Hovered && plot.Axes[1].Hovered && plot.Axes[2].Hovered) {
@@ -2404,8 +2403,8 @@ void HandleInput(ImPlot3DPlot& plot) {
 
     // ROTATION -------------------------------------------------------------------
 
-    // Handle reset rotation with left mouse double click
-    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDoubleClicked(gp.InputMap.ResetRotate) &&
+    // Handle reset rotation with double click
+    if (plot.Held && ImHasFlag(IO.KeyMods, input_map.RotateMod) && ImGui::IsMouseDoubleClicked(input_map.ResetRotate) &&
         !plot.IsRotationLocked() && allow_rotate) {
         plot.RotationAnimationEnd = plot.Rotation;
 
@@ -2466,8 +2465,8 @@ void HandleInput(ImPlot3DPlot& plot) {
         plot.AnimationTime = CalcAnimationTime(plot.Rotation, plot.RotationAnimationEnd);
     }
 
-    // Handle rotation with left mouse dragging
-    if (plot.Held && ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDown(gp.InputMap.Rotate) && !plot.IsRotationLocked() &&
+    // Handle rotation with the rotate button
+    if (plot.Held && ImHasFlag(IO.KeyMods, input_map.RotateMod) && ImGui::IsMouseDown(input_map.Rotate) && !plot.IsRotationLocked() &&
         allow_rotate) {
         ImVec2 delta(IO.MouseDelta.x, IO.MouseDelta.y);
 
@@ -2497,11 +2496,11 @@ void HandleInput(ImPlot3DPlot& plot) {
     // ZOOM -------------------------------------------------------------------
 
     // Handle zoom with mouse wheel
-    if (plot.Hovered && allow_zoom && ImHasFlag(IO.KeyMods, gp.InputMap.ZoomMod)) {
+    if (plot.Hovered && allow_zoom && ImHasFlag(IO.KeyMods, plot_map.ZoomMod)) {
         ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, plot.ID);
-        const bool middle_mouse_button_down = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
-        if (middle_mouse_button_down || IO.MouseWheel != 0.0f) {
-            float delta = middle_mouse_button_down ? (-0.01f * IO.MouseDelta.y) : (-gp.InputMap.ZoomRate * IO.MouseWheel);
+        const bool middle_zoom_down = middle_zoom && ImGui::IsMouseDown(ImGuiMouseButton_Middle);
+        if (middle_zoom_down || IO.MouseWheel != 0.0f) {
+            float delta = middle_zoom_down ? (-0.01f * IO.MouseDelta.y) : (-plot_map.ZoomRate * IO.MouseWheel);
             float zoom_rate = delta; // Positive = zoom in, negative = zoom out
 
             // For transforms like log scale, we use the approach from ImPlot:
@@ -2599,14 +2598,14 @@ void HandleInput(ImPlot3DPlot& plot) {
     const bool legend_hovered = plot.Items.Legend.Hovered;
 
     // Handle context click with right mouse button
-    if ((plot.Held || legend_hovered) && ImGui::IsMouseClicked(gp.InputMap.Menu) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
+    if ((plot.Held || legend_hovered) && ImGui::IsMouseClicked(plot_map.Menu) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
         plot.ContextClick = true;
-    if (rotating || (ImHasFlag(IO.KeyMods, gp.InputMap.RotateMod) && ImGui::IsMouseDoubleClicked(gp.InputMap.Rotate) && allow_rotate))
+    if (rotating || menu_dragging || (ImHasFlag(IO.KeyMods, input_map.RotateMod) && ImGui::IsMouseDoubleClicked(input_map.ResetRotate) && allow_rotate))
         plot.ContextClick = false;
 
     // Handle context menu (should not happen if it is not a double click action)
-    bool not_double_click = allow_rotate ? (float)(ImGui::GetTime() - IO.MouseClickedTime[gp.InputMap.Menu]) > IO.MouseDoubleClickTime : true;
-    if ((plot.Hovered || legend_hovered) && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(gp.InputMap.Menu)) {
+    bool not_double_click = allow_rotate ? (float)(ImGui::GetTime() - IO.MouseClickedTime[plot_map.Menu]) > IO.MouseDoubleClickTime : true;
+    if ((plot.Hovered || legend_hovered) && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(plot_map.Menu)) {
         plot.ContextClick = false;
         plot.OpenContextThisFrame = true;
     }
@@ -2853,16 +2852,16 @@ ImPlot3DInputMap& GetInputMap() {
 
 void MapInputDefault(ImPlot3DInputMap* dst) {
     ImPlot3DInputMap& map = dst ? *dst : GetInputMap();
-    map.Pan = ImGuiMouseButton_Left;
-    map.PanMod = ImGuiMod_None;
-    map.Fit = ImGuiMouseButton_Left;
-    map.ResetRotate = ImGuiMouseButton_Right;
     map.Rotate = ImGuiMouseButton_Right;
     map.RotateMod = ImGuiMod_None;
-    map.Menu = ImGuiMouseButton_Right;
-    map.OverrideMod = ImGuiMod_Ctrl;
-    map.ZoomMod = ImGuiMod_None;
-    map.ZoomRate = 0.1f;
+    map.ResetRotate = ImGuiMouseButton_Right;
+}
+
+void MapInputReverse(ImPlot3DInputMap* dst) {
+    ImPlot3DInputMap& map = dst ? *dst : GetInputMap();
+    map.Rotate = ImGuiMouseButton_Left;
+    map.RotateMod = ImGuiMod_None;
+    map.ResetRotate = ImGuiMouseButton_Right;
 }
 
 //------------------------------------------------------------------------------

@@ -487,11 +487,16 @@ IMPLOT3D_API void PopStyleVar(int count = 1);
 // [SECTION] Input Mapping
 //-----------------------------------------------------------------------------
 
-// Provides access to input mapping structure for permanant modifications to controls for pan, select, etc.
+// Provides access to the input mapping of the 3D-only actions (rotation). The actions shared with ImPlot (pan, fit, context menu, zoom) are
+// mapped by ImPlot::GetInputMap().
 IMPLOT3D_API ImPlot3DInputMap& GetInputMap();
 
-// Default input mapping: pan = LMB drag, box select = RMB drag, fit = LMB double click, context menu = RMB click, zoom = scroll.
+// Default input mapping: rotate = RMB drag, reset rotation = RMB double click. Shared actions (see ImPlot::MapInputDefault): pan = LMB drag,
+// fit = LMB double click, context menu = RMB click, zoom = scroll (or MMB drag).
 IMPLOT3D_API void MapInputDefault(ImPlot3DInputMap* dst = nullptr);
+
+// Reversed input mapping: rotate = LMB drag, reset rotation = RMB double click. Use it with ImPlot::MapInputReverse (pan = RMB drag).
+IMPLOT3D_API void MapInputReverse(ImPlot3DInputMap* dst = nullptr);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Demo
@@ -728,18 +733,12 @@ struct ImPlot3DStyle {
 // [SECTION] ImPlot3DInputMap
 //-----------------------------------------------------------------------------
 
-// Input mapping structure. Default values listed. See also MapInputDefault, MapInputReverse.
+// Input mapping for the 3D-only actions (rotation). Pan, Fit, Menu, ZoomMod and ZoomRate are shared with 2D plots: use ImPlot::GetInputMap().
+// Default values listed. See also MapInputDefault, MapInputReverse.
 struct ImPlot3DInputMap {
-    ImGuiMouseButton Pan;         // LMB    enables panning when held,
-    int PanMod;                   // none   optional modifier that must be held for panning/fitting
-    ImGuiMouseButton Fit;         // LMB    initiates fit when double clicked
-    ImGuiMouseButton ResetRotate; // RMB    initiates reset of the rotate when double clicked. When double clicked over the axis change to 2D view of the axis
-    ImGuiMouseButton Rotate;      // RMB    rotate the plot
-    int RotateMod;                // none   optional modifier that must be held when rotating
-    ImGuiMouseButton Menu;        // RMB    opens context menus (if enabled) when clicked
-    int OverrideMod;              // Ctrl   when held, all input is ignored; used to enable axis/plots as DND sources
-    int ZoomMod;                  // none   optional modifier that must be held for scroll wheel zooming
-    float ZoomRate;               // 0.1f   zoom rate for scroll (e.g. 0.1f = 10% plot range every scroll click); make negative to invert
+    ImGuiMouseButton Rotate;      // RMB    rotates the plot when dragged
+    int RotateMod;                // none   optional modifier that must be held for rotating
+    ImGuiMouseButton ResetRotate; // RMB    resets the rotation when double clicked (double click an axis plane to align the view with it)
     IMPLOT3D_API ImPlot3DInputMap();
 };
 
