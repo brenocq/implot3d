@@ -801,7 +801,7 @@ template <class _Getter> struct RendererSurfaceFill : RendererBase {
                 max = ScaleMax;
             }
             for (int i = 0; i < 4; i++) {
-                ImVec4 col = ImPlot::SampleColormap((float)ImClamp(ImRemap01(p_plot[i].z, min, max), 0.0, 1.0));
+                ImVec4 col = ImPlot::SampleColormap((float)ImClamp(ImRemap01Safe(p_plot[i].z, min, max), 0.0, 1.0));
                 col.w *= alpha;
                 cols[i] = ImGui::ColorConvertFloat4ToU32(col);
             }
