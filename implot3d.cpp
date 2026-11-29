@@ -95,6 +95,20 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          ImPlot::PushColormap(ImPlotColormap_Viridis);
                          ImPlot::PushStyleColor(ImPlotCol_PlotBg, ImVec4(0, 0, 0, 1));
                          ```
+- 2026/11/29 (0.6) - The legend is now ImPlot's. ImPlot3DLegendFlags_XXX -> ImPlotLegendFlags_XXX, and ImPlot3D::SetupLegend takes
+                     an ImPlotLegendFlags (ImPlot3DLegendFlags_Horizontal was 1 << 2, ImPlotLegendFlags_Horizontal is 1 << 5: rebuild or
+                     use the names, never the numbers). The legend gains ImPlotLegendFlags_Outside/Sort/Reverse/NoMenus and a working
+                     right-click menu. ImPlotLegendFlags_NoHighlightAxis is ignored. ImPlot3DStyleVar_LegendPadding/LegendInnerPadding/
+                     LegendSpacing and ImPlot3DStyle::LegendPadding/LegendInnerPadding/LegendSpacing were removed: use ImPlot's
+                     ImPlotStyleVar_XXX and ImPlot::GetStyle().
+                         ```cpp
+                         // Before
+                         ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlot3DLegendFlags_Horizontal);
+                         ImPlot3D::GetStyle().LegendPadding = ImVec2(5, 5);
+                         // After
+                         ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
+                         ImPlot::GetStyle().LegendPadding = ImVec2(5, 5);
+                         ```
 - 2026/04/04 (0.4) - PlotMesh signature changed: the ImPlot3DPoint* overload is deprecated and will be removed in v1.0.
                      A new overload accepting separate coordinate arrays (vtx_xs, vtx_ys, vtx_zs) was added, matching
                      the pattern of PlotLine/PlotScatter/PlotTriangle and supporting Spec.Offset and Spec.Stride.
@@ -339,6 +353,7 @@ void AddTextCentered(ImDrawList* draw_list, ImVec2 top_center, ImU32 col, const 
 // [SECTION] Legend Utils
 //-----------------------------------------------------------------------------
 
+// The legend itself (layout, input, rendering and menu) is ImPlot's: ImPlot::ShowLegend and ImPlot::ShowLegendContextMenu
 static const char* short_legend_location[9] = {"C", "N", "S", "W", "E", "NW", "NE", "SW", "SE"};
 
 static const char* GetShortLegendLocationName(ImPlotLocation loc) {
@@ -361,202 +376,6 @@ static const char* GetShortLegendLocationName(ImPlotLocation loc) {
     if (loc == ImPlotLocation_SouthEast)
         return short_legend_location[8];
     return nullptr;
-}
-
-ImVec2 GetLocationPos(const ImRect& outer_rect, const ImVec2& inner_size, ImPlotLocation loc, const ImVec2& pad) {
-    ImVec2 pos;
-    // Legend x coordinate
-    if (ImHasFlag(loc, ImPlotLocation_West) && !ImHasFlag(loc, ImPlotLocation_East))
-        pos.x = outer_rect.Min.x + pad.x;
-    else if (!ImHasFlag(loc, ImPlotLocation_West) && ImHasFlag(loc, ImPlotLocation_East))
-        pos.x = outer_rect.Max.x - pad.x - inner_size.x;
-    else
-        pos.x = outer_rect.GetCenter().x - inner_size.x * 0.5f;
-    // Legend y coordinate
-    if (ImHasFlag(loc, ImPlotLocation_North) && !ImHasFlag(loc, ImPlotLocation_South))
-        pos.y = outer_rect.Min.y + pad.y;
-    else if (!ImHasFlag(loc, ImPlotLocation_North) && ImHasFlag(loc, ImPlotLocation_South))
-        pos.y = outer_rect.Max.y - pad.y - inner_size.y;
-    else
-        pos.y = outer_rect.GetCenter().y - inner_size.y * 0.5f;
-    pos.x = IM_ROUND(pos.x);
-    pos.y = IM_ROUND(pos.y);
-    return pos;
-}
-
-ImVec2 CalcLegendSize(ImPlotItemGroup& items, const ImVec2& pad, const ImVec2& spacing, bool vertical) {
-    const int nItems = items.GetLegendCount();
-    const float txt_ht = ImGui::GetTextLineHeight();
-    const float icon_size = txt_ht;
-    // Get label max width
-    float max_label_width = 0;
-    float sum_label_width = 0;
-    for (int i = 0; i < nItems; i++) {
-        const char* label = items.GetLegendLabel(i);
-        const float label_width = ImGui::CalcTextSize(label, nullptr, true).x;
-        max_label_width = label_width > max_label_width ? label_width : max_label_width;
-        sum_label_width += label_width;
-    }
-    // Compute legend size
-    const ImVec2 legend_size = vertical ? ImVec2(pad.x * 2 + icon_size + max_label_width, pad.y * 2 + nItems * txt_ht + (nItems - 1) * spacing.y)
-                                        : ImVec2(pad.x * 2 + icon_size * nItems + sum_label_width + (nItems - 1) * spacing.x, pad.y * 2 + txt_ht);
-    return legend_size;
-}
-
-bool ClampLegendRect(ImRect& legend_rect, const ImRect& outer_rect, const ImVec2& pad) {
-    bool clamped = false;
-    ImRect outer_rect_pad(outer_rect.Min + pad, outer_rect.Max - pad);
-    if (legend_rect.Min.x < outer_rect_pad.Min.x) {
-        legend_rect.Min.x = outer_rect_pad.Min.x;
-        clamped = true;
-    }
-    if (legend_rect.Min.y < outer_rect_pad.Min.y) {
-        legend_rect.Min.y = outer_rect_pad.Min.y;
-        clamped = true;
-    }
-    if (legend_rect.Max.x > outer_rect_pad.Max.x) {
-        legend_rect.Max.x = outer_rect_pad.Max.x;
-        clamped = true;
-    }
-    if (legend_rect.Max.y > outer_rect_pad.Max.y) {
-        legend_rect.Max.y = outer_rect_pad.Max.y;
-        clamped = true;
-    }
-    return clamped;
-}
-
-void ShowLegendEntries(ImPlotItemGroup& items, const ImRect& legend_bb, const ImVec2& pad, const ImVec2& spacing, bool vertical,
-                       ImDrawList& draw_list) {
-    const float txt_ht = ImGui::GetTextLineHeight();
-    const float icon_size = txt_ht;
-    const float icon_shrink = 2;
-    ImU32 col_txt = ImPlot::GetStyleColorU32(ImPlotCol_LegendText);
-    ImU32 col_txt_dis = ImAlphaU32(col_txt, 0.25f);
-    float sum_label_width = 0;
-
-    const int num_items = items.GetLegendCount();
-    if (num_items == 0)
-        return;
-
-    // Render legend items
-    for (int i = 0; i < num_items; i++) {
-        const int idx = i;
-        ImPlotItem* item = items.GetLegendItem(idx);
-        const char* label = items.GetLegendLabel(idx);
-        const float label_width = ImGui::CalcTextSize(label, nullptr, true).x;
-        const ImVec2 top_left = vertical ? legend_bb.Min + pad + ImVec2(0, i * (txt_ht + spacing.y))
-                                         : legend_bb.Min + pad + ImVec2(i * (icon_size + spacing.x) + sum_label_width, 0);
-        sum_label_width += label_width;
-        ImRect icon_bb;
-        icon_bb.Min = top_left + ImVec2(icon_shrink, icon_shrink);
-        icon_bb.Max = top_left + ImVec2(icon_size - icon_shrink, icon_size - icon_shrink);
-        ImRect label_bb;
-        label_bb.Min = top_left;
-        label_bb.Max = top_left + ImVec2(label_width + icon_size, icon_size);
-        ImU32 col_txt_hl;
-        ImU32 col_item = ImAlphaU32(item->Color, 1);
-
-        ImRect button_bb(icon_bb.Min, label_bb.Max);
-
-        ImGui::KeepAliveID(item->ID);
-
-        bool item_hov = false;
-        bool item_hld = false;
-        bool item_clk = ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoButtons)
-                            ? false
-                            : ImGui::ButtonBehavior(button_bb, item->ID, &item_hov, &item_hld);
-
-        if (item_clk)
-            item->Show = !item->Show;
-
-        const bool hovering = item_hov && !ImHasFlag(items.Legend.Flags, ImPlot3DLegendFlags_NoHighlightItem);
-
-        if (hovering) {
-            item->LegendHovered = true;
-            col_txt_hl = ImPlot3D::ImMixU32(col_txt, col_item, 64);
-        } else {
-            item->LegendHovered = false;
-            col_txt_hl = ImGui::GetColorU32(col_txt);
-        }
-
-        ImU32 col_icon;
-        if (item_hld)
-            col_icon = item->Show ? ImAlphaU32(col_item, 0.5f) : ImGui::GetColorU32(ImGuiCol_TextDisabled, 0.5f);
-        else if (item_hov)
-            col_icon = item->Show ? ImAlphaU32(col_item, 0.75f) : ImGui::GetColorU32(ImGuiCol_TextDisabled, 0.75f);
-        else
-            col_icon = item->Show ? col_item : col_txt_dis;
-
-        draw_list.AddRectFilled(icon_bb.Min, icon_bb.Max, col_icon);
-        const char* text_display_end = ImGui::FindRenderedTextEnd(label, nullptr);
-        if (label != text_display_end)
-            draw_list.AddText(top_left + ImVec2(icon_size, 0), item->Show ? col_txt_hl : col_txt_dis, label, text_display_end);
-    }
-}
-
-void RenderLegend() {
-    ImPlot3DContext& gp = *GImPlot3D;
-    ImPlot3DPlot& plot = *gp.CurrentPlot;
-    if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) || plot.Items.GetLegendCount() == 0)
-        return;
-    ImGuiContext& g = *GImGui;
-    ImGuiWindow* window = g.CurrentWindow;
-    ImDrawList* draw_list = window->DrawList;
-    const ImGuiIO& IO = ImGui::GetIO();
-
-    ImPlotLegend& legend = plot.Items.Legend;
-    const bool legend_horz = ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal);
-    const ImVec2 legend_size = CalcLegendSize(plot.Items, gp.Style.LegendInnerPadding, gp.Style.LegendSpacing, !legend_horz);
-    const ImVec2 legend_pos = GetLocationPos(plot.PlotRect, legend_size, legend.Location, gp.Style.LegendPadding);
-    legend.Rect = ImRect(legend_pos, legend_pos + legend_size);
-    legend.RectClamped = legend.Rect;
-    const bool legend_scrollable = ClampLegendRect(legend.RectClamped, plot.PlotRect, gp.Style.LegendPadding);
-
-    // Test hover (using the clamped rect so off-screen overflow does not register)
-    // clang-format off
-    const ImGuiButtonFlags legend_button_flags = (ImGuiButtonFlags)ImGuiButtonFlags_AllowOverlap
-                                               | ImGuiButtonFlags_PressedOnClick
-                                               | ImGuiButtonFlags_PressedOnDoubleClick
-                                               | ImGuiButtonFlags_MouseButtonLeft
-                                               | ImGuiButtonFlags_MouseButtonRight
-                                               | ImGuiButtonFlags_MouseButtonMiddle
-                                               | ImGuiButtonFlags_FlattenChildren;
-    // clang-format on
-    ImGui::KeepAliveID(plot.Items.ID);
-    ImGui::ButtonBehavior(legend.RectClamped, plot.Items.ID, &legend.Hovered, &legend.Held, legend_button_flags);
-    legend.Hovered = legend.Hovered || legend.RectClamped.Contains(IO.MousePos);
-
-    // Handle legend scrolling
-    if (legend_scrollable) {
-        if (legend.Hovered) {
-            ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, plot.Items.ID);
-            if (IO.MouseWheel != 0.0f) {
-                ImVec2 max_step = legend.Rect.GetSize() * 0.67f;
-                float font_size = ImGui::GetFontSize();
-                float scroll_step = ImFloor(ImMin(2 * font_size, max_step.x));
-                legend.Scroll.x += scroll_step * IO.MouseWheel;
-                legend.Scroll.y += scroll_step * IO.MouseWheel;
-            }
-        }
-        const ImVec2 min_scroll_offset = legend.RectClamped.GetSize() - legend.Rect.GetSize();
-        legend.Scroll.x = ImClamp(legend.Scroll.x, min_scroll_offset.x, 0.0f);
-        legend.Scroll.y = ImClamp(legend.Scroll.y, min_scroll_offset.y, 0.0f);
-        const ImVec2 scroll_offset = legend_horz ? ImVec2(legend.Scroll.x, 0) : ImVec2(0, legend.Scroll.y);
-        ImVec2 legend_offset = legend.RectClamped.Min - legend.Rect.Min + scroll_offset;
-        legend.Rect.Min += legend_offset;
-        legend.Rect.Max += legend_offset;
-    } else {
-        legend.Scroll = ImVec2(0, 0);
-    }
-
-    // Render background and entries (clipped to the clamped rect to hide scrolled-off overflow)
-    ImU32 col_bg = ImPlot::GetStyleColorU32(ImPlotCol_LegendBg);
-    ImU32 col_bd = ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder);
-    ImGui::PushClipRect(legend.RectClamped.Min, legend.RectClamped.Max, true);
-    draw_list->AddRectFilled(legend.RectClamped.Min, legend.RectClamped.Max, col_bg);
-    ShowLegendEntries(plot.Items, legend.Rect, gp.Style.LegendInnerPadding, gp.Style.LegendSpacing, !legend_horz, *draw_list);
-    draw_list->AddRect(legend.RectClamped.Min, legend.RectClamped.Max, col_bd);
-    ImGui::PopClipRect();
 }
 
 //-----------------------------------------------------------------------------
@@ -591,7 +410,7 @@ void RenderMousePos() {
 
         const ImVec2 size = ImGui::CalcTextSize(builder.c_str());
         // TODO custom location/padding
-        const ImVec2 pos = GetLocationPos(plot.PlotRect, size, ImPlotLocation_SouthEast, ImVec2(10, 10));
+        const ImVec2 pos = ImPlot::GetLocationPos(plot.PlotRect, size, ImPlotLocation_SouthEast, ImVec2(10, 10));
         ImDrawList& draw_list = *ImGui::GetWindowDrawList();
         draw_list.AddText(pos, ImPlot::GetStyleColorU32(ImPlotCol_InlayText), builder.c_str());
     }
@@ -1638,32 +1457,6 @@ static const char* axis_labels[3] = {"X-Axis", "Y-Axis", "Z-Axis"};
 static const char* plane_contexts[3] = {"##YZPlaneContext", "##XZPlaneContext", "##XYPlaneContext"};
 static const char* plane_labels[3] = {"YZ-Plane", "XZ-Plane", "XY-Plane"};
 
-bool ShowLegendContextMenu(ImPlotLegend& legend, bool visible) {
-    const float s = ImGui::GetFrameHeight();
-    bool ret = false;
-    if (ImGui::Checkbox("Show", &visible))
-        ret = true;
-    if (ImGui::RadioButton("H", ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
-        legend.Flags |= ImPlot3DLegendFlags_Horizontal;
-    ImGui::SameLine();
-    if (ImGui::RadioButton("V", !ImHasFlag(legend.Flags, ImPlot3DLegendFlags_Horizontal)))
-        legend.Flags &= ~ImPlot3DLegendFlags_Horizontal;
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2, 2));
-    // clang-format off
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_NorthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_NorthWest; } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_North) , ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_North;     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_NorthEast), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_NorthEast; }
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_West), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_West;      } ImGui::SameLine();
-    if (ImGui::InvisibleButton(GetShortLegendLocationName(ImPlotLocation_Center), ImVec2(1.5f*s,s))) {     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_East), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_East;      }
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_SouthWest),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_SouthWest; } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_South), ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_South;     } ImGui::SameLine();
-    if (ImGui::Button(GetShortLegendLocationName(ImPlotLocation_SouthEast),ImVec2(1.5f*s,s))) { legend.Location = ImPlotLocation_SouthEast; }
-    // clang-format on
-    ImGui::PopStyleVar();
-    return ret;
-}
-
 void ShowAxisContextMenu(ImPlot3DPlot& plot, ImAxis3D axis_id) {
     ImGui::PushItemWidth(75);
     ImPlot3DAxis& axis = plot.Axes[axis_id];
@@ -1775,7 +1568,7 @@ void ShowPlotContextMenu(ImPlot3DPlot& plot) {
     ImGui::Separator();
 
     if ((ImGui::BeginMenu("Legend"))) {
-        if (ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
+        if (ImPlot::ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
             ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
         ImGui::EndMenu();
     }
@@ -1863,9 +1656,6 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
         return false;
     }
 
-    // Reset legend
-    plot.Items.Legend.Reset();
-
     // Reset axes
     for (int i = 0; i < ImAxis3D_COUNT; i++)
         plot.Axes[i].Reset();
@@ -1935,21 +1725,33 @@ void EndPlot() {
 
     // Reset legend hover
     plot.Items.Legend.Hovered = false;
+    for (int i = 0; i < plot.Items.GetItemCount(); i++)
+        plot.Items.GetItemByIndex(i)->LegendHovered = false;
 
-    // Render legend
-    RenderLegend();
+    // Render legend (ImPlot's, laid out inside the plot area or, with ImPlotLegendFlags_Outside, in the frame)
+    if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0) {
+        const ImPlotStyle& ip_style = ImPlot::GetStyle();
+        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.FrameRect, ip_style.LegendPadding, gp.Style.PlotPadding,
+                                                           ip_style.LegendInnerPadding, ip_style.LegendSpacing, ImPlot::GetStyleColorU32(ImPlotCol_LegendBg),
+                                                           ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder), *ImGui::GetWindowDrawList());
+        // Open the legend context menu (the plot's own menu does not open when the legend is hovered, see HandleInput)
+        if (plot.OpenContextThisFrame && legend_contextable && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
+            ImGui::OpenPopup("##LegendContext");
+
+        // Legend context menu
+        if (ImGui::BeginPopup("##LegendContext")) {
+            ImGui::Text("Legend");
+            ImGui::Separator();
+            if (ImPlot::ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
+                ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
+            ImGui::EndPopup();
+        }
+    } else {
+        plot.Items.Legend.Rect = ImRect();
+    }
 
     // Render mouse position
     RenderMousePos();
-
-    // Legend context menu
-    if (ImGui::BeginPopup("##LegendContext")) {
-        ImGui::Text("Legend");
-        ImGui::Separator();
-        if (ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
-            ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
-        ImGui::EndPopup();
-    }
 
     // Axis context menus
     for (int i = 0; i < 3; i++) {
@@ -2205,7 +2007,7 @@ void SetupBoxScale(double x, double y, double z) {
     plot.Axes[2].NDCScale = z;
 }
 
-void SetupLegend(ImPlotLocation location, ImPlot3DLegendFlags flags) {
+void SetupLegend(ImPlotLocation location, ImPlotLegendFlags flags) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "SetupLegend() needs to be called after BeginPlot() and before any setup locking functions (e.g. PlotX)!");
@@ -2888,23 +2690,26 @@ void HandleInput(ImPlot3DPlot& plot) {
 
     // CONTEXT MENU -------------------------------------------------------------------
 
+    // The legend is rendered after the input is handled, so its hover state is the one of the previous frame. A right click on
+    // the legend counts as a context click even though the legend, and not the plot, took the click. EndPlot opens the legend menu.
+    const bool legend_hovered = plot.Items.Legend.Hovered;
+
     // Handle context click with right mouse button
-    if (plot.Held && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
+    if ((plot.Held || legend_hovered) && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
         plot.ContextClick = true;
     if (rotating || (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Right) && allow_rotate))
         plot.ContextClick = false;
 
     // Handle context menu (should not happen if it is not a double click action)
     bool not_double_click = allow_rotate ? (float)(ImGui::GetTime() - IO.MouseClickedTime[ImGuiMouseButton_Right]) > IO.MouseDoubleClickTime : true;
-    if (plot.Hovered && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
+    if ((plot.Hovered || legend_hovered) && plot.ContextClick && not_double_click && !ImGui::IsMouseDown(ImGuiMouseButton_Right)) {
         plot.ContextClick = false;
         plot.OpenContextThisFrame = true;
     }
 
-    if (plot.OpenContextThisFrame) {
-        if (plot.Items.Legend.Hovered)
-            ImGui::OpenPopup("##LegendContext");
-        else if (hovered_axis != -1) {
+    // The legend menu is opened by EndPlot, the plot's own menus do not open when the legend is hovered
+    if (plot.OpenContextThisFrame && !legend_hovered) {
+        if (hovered_axis != -1) {
             ImGui::OpenPopup(axis_contexts[hovered_axis]);
         } else if (hovered_plane != -1) {
             ImGui::OpenPopup(plane_contexts[hovered_plane]);
@@ -2949,7 +2754,30 @@ void SetupLock() {
 
     // Compute canvas/canvas rectangle
     plot.CanvasRect = ImRect(plot.FrameRect.Min + gp.Style.PlotPadding, plot.FrameRect.Max - gp.Style.PlotPadding);
+
+    // Outside legend adjustments (same as ImPlot's: make room for the legend of the previous frame, it is reset below)
+    ImPlotLegend& legend = plot.Items.Legend;
+    if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0 && ImHasFlag(legend.Flags, ImPlotLegendFlags_Outside)) {
+        const ImPlotStyle& ip_style = ImPlot::GetStyle();
+        const bool horz = ImHasFlag(legend.Flags, ImPlotLegendFlags_Horizontal);
+        const ImVec2 legend_size = ImPlot::CalcLegendSize(plot.Items, ip_style.LegendInnerPadding, ip_style.LegendSpacing, !horz);
+        const bool west = ImHasFlag(legend.Location, ImPlotLocation_West) && !ImHasFlag(legend.Location, ImPlotLocation_East);
+        const bool east = ImHasFlag(legend.Location, ImPlotLocation_East) && !ImHasFlag(legend.Location, ImPlotLocation_West);
+        const bool north = ImHasFlag(legend.Location, ImPlotLocation_North) && !ImHasFlag(legend.Location, ImPlotLocation_South);
+        const bool south = ImHasFlag(legend.Location, ImPlotLocation_South) && !ImHasFlag(legend.Location, ImPlotLocation_North);
+        if ((west && !horz) || (west && horz && !north && !south))
+            plot.CanvasRect.Min.x += legend_size.x + ip_style.LegendPadding.x;
+        if ((east && !horz) || (east && horz && !north && !south))
+            plot.CanvasRect.Max.x -= legend_size.x + ip_style.LegendPadding.x;
+        if ((north && horz) || (north && !horz && !west && !east))
+            plot.CanvasRect.Min.y += legend_size.y + ip_style.LegendPadding.y;
+        if ((south && horz) || (south && !horz && !west && !east))
+            plot.CanvasRect.Max.y -= legend_size.y + ip_style.LegendPadding.y;
+    }
     plot.PlotRect = plot.CanvasRect;
+
+    // Reset legend (items register their entries from now on)
+    legend.Reset();
 
     // Apply equal axis aspect constraint if not approximately equal
     const bool axis_equal = ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
@@ -3037,11 +2865,6 @@ static const ImPlot3DStyleVarInfo GPlot3DStyleVarInfo[] = {
     {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, PlotPadding)},     // ImPlot3DStyleVar_PlotPadding
     {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, LabelPadding)},    // ImPlot3DStyleVar_LabelPadding
     {ImGuiDataType_Float, 1, (ImU32)offsetof(ImPlot3DStyle, ViewScaleFactor)}, // ImPlot3DStyleVar_ViewScaleFactor
-
-    // Legend style
-    {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, LegendPadding)},      // ImPlot3DStyleVar_LegendPadding
-    {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, LegendInnerPadding)}, // ImPlot3DStyleVar_LegendInnerPadding
-    {ImGuiDataType_Float, 2, (ImU32)offsetof(ImPlot3DStyle, LegendSpacing)},      // ImPlot3DStyleVar_LegendSpacing
 };
 
 static const ImPlot3DStyleVarInfo* GetPlotStyleVarInfo(ImPlot3DStyleVar idx) {
@@ -3734,10 +3557,6 @@ ImPlot3DStyle::ImPlot3DStyle() {
     PlotPadding = ImVec2(10, 10);
     LabelPadding = ImVec2(5, 5);
     ViewScaleFactor = 1.0f;
-    // Legend style
-    LegendPadding = ImVec2(10, 10);
-    LegendInnerPadding = ImVec2(5, 5);
-    LegendSpacing = ImVec2(5, 0);
 };
 
 //-----------------------------------------------------------------------------

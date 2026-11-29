@@ -780,32 +780,61 @@ void DemoLegendOptions() {
     ImGui::SameLine();
     ImGui::CheckboxFlags("East", (unsigned int*)&loc, ImPlotLocation_East);
 
-    static ImPlot3DLegendFlags flags = 0;
+    static ImPlotLegendFlags flags = 0;
 
-    CHECKBOX_FLAG(flags, ImPlot3DLegendFlags_Horizontal);
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_Horizontal);
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Legend entries will be displayed horizontally");
     }
 
-    CHECKBOX_FLAG(flags, ImPlot3DLegendFlags_NoButtons);
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_Outside);
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Legend will be rendered outside of the plot area");
+    }
+
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_Sort);
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Legend entries will be displayed in alphabetical order");
+    }
+
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_Reverse);
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("Legend entries will be displayed in reverse order");
+    }
+
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_NoButtons);
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Legend icons will not function as hide/show buttons");
     }
 
-    CHECKBOX_FLAG(flags, ImPlot3DLegendFlags_NoHighlightItem);
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_NoHighlightItem);
     ImGui::SameLine();
     ImGui::TextDisabled("(?)");
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Plot items will not be highlighted when their legend entry is hovered");
     }
 
-    ImGui::SliderFloat2("LegendPadding", (float*)&ImPlot3D::GetStyle().LegendPadding, 0.0f, 20.0f, "%.0f");
-    ImGui::SliderFloat2("LegendInnerPadding", (float*)&ImPlot3D::GetStyle().LegendInnerPadding, 0.0f, 10.0f, "%.0f");
-    ImGui::SliderFloat2("LegendSpacing", (float*)&ImPlot3D::GetStyle().LegendSpacing, 0.0f, 5.0f, "%.0f");
+    CHECKBOX_FLAG(flags, ImPlotLegendFlags_NoMenus);
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    if (ImGui::IsItemHovered()) {
+        ImGui::SetTooltip("The user will not be able to open the legend context menu with right-click");
+    }
+
+    // The legend style is ImPlot's
+    ImGui::SliderFloat2("LegendPadding", (float*)&ImPlot::GetStyle().LegendPadding, 0.0f, 20.0f, "%.0f");
+    ImGui::SliderFloat2("LegendInnerPadding", (float*)&ImPlot::GetStyle().LegendInnerPadding, 0.0f, 10.0f, "%.0f");
+    ImGui::SliderFloat2("LegendSpacing", (float*)&ImPlot::GetStyle().LegendSpacing, 0.0f, 5.0f, "%.0f");
 
     static int num_dummy_items = 25;
     ImGui::SliderInt("Num Dummy Items (Demo Scrolling)", &num_dummy_items, 0, 100);
@@ -2057,9 +2086,9 @@ void ShowStyleEditor(ImPlot3DStyle* ref) {
             ImGui::SliderFloat2("LabelPadding", (float*)&style.LabelPadding, 0.0f, 20.0f, "%.0f");
             ImGui::SliderFloat("ViewScaleFactor", (float*)&style.ViewScaleFactor, 0.1f, 2.0f, "%.2f");
             ImGui::Text("Legend Styling");
-            ImGui::SliderFloat2("LegendPadding", (float*)&style.LegendPadding, 0.0f, 20.0f, "%.0f");
-            ImGui::SliderFloat2("LegendInnerPadding", (float*)&style.LegendInnerPadding, 0.0f, 10.0f, "%.0f");
-            ImGui::SliderFloat2("LegendSpacing", (float*)&style.LegendSpacing, 0.0f, 5.0f, "%.0f");
+            ImGui::SliderFloat2("LegendPadding", (float*)&plot_style.LegendPadding, 0.0f, 20.0f, "%.0f");
+            ImGui::SliderFloat2("LegendInnerPadding", (float*)&plot_style.LegendInnerPadding, 0.0f, 10.0f, "%.0f");
+            ImGui::SliderFloat2("LegendSpacing", (float*)&plot_style.LegendSpacing, 0.0f, 5.0f, "%.0f");
             ImGui::EndTabItem();
         }
 
@@ -2381,7 +2410,7 @@ void StyleSeaborn() {
 
     style.PlotPadding = ImVec2(12, 12);
     style.LabelPadding = ImVec2(5, 5);
-    style.LegendPadding = ImVec2(5, 5);
+    ImPlot::GetStyle().LegendPadding = ImVec2(5, 5);
     style.PlotMinSize = ImVec2(300, 225);
 }
 

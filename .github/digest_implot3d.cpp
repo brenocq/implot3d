@@ -331,7 +331,7 @@ static void ScriptFrame(ScriptState& s)
 // On the icon of the i-th entry of a vertical legend anchored at the top-left corner of the plot rectangle, not scrolled.
 static ImVec2 LegendEntryPos(const ImVec2& plot_pos, int i)
 {
-    const ImPlot3DStyle& style = ImPlot3D::GetStyle();
+    const ImPlotStyle& style = ImPlot::GetStyle();
     const float height = ImGui::GetTextLineHeight();
     return ImVec2(plot_pos.x + style.LegendPadding.x + style.LegendInnerPadding.x + 0.5f * height,
                   plot_pos.y + style.LegendPadding.y + style.LegendInnerPadding.y + ((float)i + 0.5f) * (height + style.LegendSpacing.y));
@@ -340,7 +340,7 @@ static ImVec2 LegendEntryPos(const ImVec2& plot_pos, int i)
 // On the legend background, between its top edge and the first entry: only there a right click opens the legend menu.
 static ImVec2 LegendBackgroundPos(const ImVec2& plot_pos)
 {
-    const ImPlot3DStyle& style = ImPlot3D::GetStyle();
+    const ImPlotStyle& style = ImPlot::GetStyle();
     return ImVec2(plot_pos.x + style.LegendPadding.x + 2.0f, plot_pos.y + style.LegendPadding.y + 0.5f * style.LegendInnerPadding.y);
 }
 
@@ -355,6 +355,7 @@ static bool LegendMenuHorizontalPos(ImVec2* pos)
     const float y = style.WindowPadding.y + ImGui::GetTextLineHeight() + style.ItemSpacing.y // "Legend"
                   + 1.0f + style.ItemSpacing.y                                               // separator
                   + frame + style.ItemSpacing.y                                              // "Show"
+                  + frame + style.ItemSpacing.y                                              // "Outside"
                   + 0.5f * frame;                                                            // "H"
     const ImVec2 origin = g.OpenPopupStack[0].Window->Pos;
     *pos = ImVec2(origin.x + style.WindowPadding.x + 0.5f * frame, origin.y + y);
@@ -374,9 +375,7 @@ static const ScriptStep ScriptSteps[] = {
     { "hover_hidden",   6 }, // hover "Gamma" while "Beta" is hidden
     { "click_show",     6 }, // click "Beta" again: shown
     // Right-click the legend background (held for 0.4 s, a shorter click is a double-click candidate), click "H" in the legend
-    // menu if it opened, click outside of the plots. The legend menu does not open today (the legend takes the right click away
-    // from the plot, which then is not "held"), so these steps record that and no warning is given; when the legend moves to
-    // ImPlot the lines are expected to change, and "H" then makes the legend horizontal.
+    // menu (it makes the legend horizontal), click outside of the plots.
     { "menu_open",     30 },
     { "menu_click",     6 },
     { "menu_close",     6 },
@@ -411,7 +410,11 @@ static void ScriptInput(int step, int frame, const ScriptState& s, ImVec2* menu_
     case 5: if (frame == 0) io.AddMousePosEvent(background.x, background.y);
             if (frame == 1) io.AddMouseButtonEvent(1, true);
             if (frame == 26) io.AddMouseButtonEvent(1, false); break;
-    case 6: if (frame == 0 && LegendMenuHorizontalPos(menu_target)) io.AddMousePosEvent(menu_target->x, menu_target->y);
+    case 6: if (frame == 0)
+            {
+                if (LegendMenuHorizontalPos(menu_target)) io.AddMousePosEvent(menu_target->x, menu_target->y);
+                else ScriptWarn("menu_click", "the legend menu did not open");
+            }
             if (frame == 1) io.AddMouseButtonEvent(0, true);
             if (frame == 3) io.AddMouseButtonEvent(0, false); break;
     case 7: if (frame == 0) io.AddMousePosEvent(WindowWidth - 10.0f, ScriptHeight - 10.0f); // window background, below both plots
@@ -419,7 +422,7 @@ static void ScriptInput(int step, int frame, const ScriptState& s, ImVec2* menu_
             if (frame == 3) io.AddMouseButtonEvent(0, false); break;
     case 8: if (frame == 0)
             {
-                const ImPlot3DStyle& style = ImPlot3D::GetStyle();
+                const ImPlotStyle& style = ImPlot::GetStyle();
                 io.AddMousePosEvent(s.PlotPosB.x + style.LegendPadding.x + style.LegendInnerPadding.x + 10.0f,
                                     s.PlotPosB.y + 0.5f * s.PlotSizeB.y);
             }
