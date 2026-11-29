@@ -304,7 +304,7 @@ static void ScriptFrame(ScriptState& s)
     BeginSectionWindow("script_legend", ScriptHeight);
     if (ImPlot3D::BeginPlot("Legend A", ImVec2(-1, 300)))
     {
-        ImPlot3D::SetupLegend(ImPlot3DLocation_NorthWest);
+        ImPlot3D::SetupLegend(ImPlotLocation_NorthWest);
         ImPlot3D::PlotLine("Alpha", xs, ys[0], zs[0], 100);
         ImPlot3D::PlotLine("Beta",  xs, ys[1], zs[1], 100);
         ImPlot3D::PlotLine("Gamma", xs, ys[2], zs[2], 100);
@@ -314,7 +314,7 @@ static void ScriptFrame(ScriptState& s)
     }
     if (ImPlot3D::BeginPlot("Legend B", ImVec2(-1, 240)))
     {
-        ImPlot3D::SetupLegend(ImPlot3DLocation_NorthWest);
+        ImPlot3D::SetupLegend(ImPlotLocation_NorthWest);
         char label[16];
         for (int i = 0; i < 20; ++i)
         {
