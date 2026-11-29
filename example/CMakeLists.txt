@@ -70,7 +70,7 @@ set(IMPLOT3D_SOURCE
 )
 add_library(implot3d STATIC ${IMPLOT3D_SOURCE})
 target_include_directories(implot3d PUBLIC ${IMPLOT3D_SOURCE_DIR})
-target_link_libraries(implot3d PUBLIC imgui)
+target_link_libraries(implot3d PUBLIC implot)
 if(IMPLOT3D_STRICT_WARNINGS)
     if(MSVC)
         target_compile_options(implot3d PRIVATE /W4 /WX)

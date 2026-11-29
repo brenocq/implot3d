@@ -108,14 +108,16 @@ This demo is also [available online](https://traineq.org/implot_demo/src/implot_
 ## ⚙️ Integration
 To integrate ImPlot3D into your application, follow these steps:
 
-1. Ensure you have a working Dear ImGui environment. ImPlot3D requires only Dear ImGui to function and does not depend on ImPlot.
-2. Add the following source files to your project: `implot3d.h`, `implot3d.cpp`, `implot3d_internal.h`, `implot3d_items.cpp`. Optionally, include `implot3d_demo.cpp` for examples and `implot3d_meshes.cpp` to support pre-loaded meshes. Alternatively, you can get ImPlot3D using [vcpkg](https://vcpkg.link/ports/implot3d).
-3. Create and destroy an ImPlot3DContext alongside your ImGuiContext:
+1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. ImPlot3D extends ImPlot and depends on it (for ImPlot v1.1 or newer, see the `GIT_TAG` in `example/CMakeLists.txt`).
+2. Add the following source files to your project (next to ImPlot's `implot.cpp` and `implot_items.cpp`): `implot3d.h`, `implot3d.cpp`, `implot3d_internal.h`, `implot3d_items.cpp`. Optionally, include `implot3d_demo.cpp` for examples and `implot3d_meshes.cpp` to support pre-loaded meshes. Alternatively, you can get ImPlot3D using [vcpkg](https://vcpkg.link/ports/implot3d).
+3. Create and destroy an ImPlot3DContext alongside your ImGuiContext and ImPlotContext. ImPlot3D requires the ImPlot context to exist, so create it first and destroy it last:
   ```cpp
   ImGui::CreateContext();
+  ImPlot::CreateContext();
   ImPlot3D::CreateContext();
   ...
   ImPlot3D::DestroyContext();
+  ImPlot::DestroyContext();
   ImGui::DestroyContext();
   ```
 
@@ -142,7 +144,7 @@ The API for ImPlot3D is thoroughly commented in `implot3d.h`, and a comprehensiv
 ImPlot3D is highly inspired by ImPlot, so if you're already familiar with ImPlot, you'll feel right at home. However, ImPlot3D is specifically built for 3D visualizations, offering interactive 3D rotations, panning, and scaling.
 
 #### Do I need ImPlot to use ImPlot3D?
-No. ImPlot3D is a standalone library and does not depend on ImPlot. You only need Dear ImGui to get started.
+Yes. ImPlot3D extends ImPlot and depends on it, so add ImPlot to your project (Dear ImGui and ImPlot are all you need) and create the ImPlot context before the ImPlot3D one.
 
 #### Does ImPlot3D support 2D plots?
 While you can rotate the 3D view to align with a 2D plane, ImPlot is far better suited for visualizing 2D data. ImPlot3D is specifically designed for 3D plotting and interaction, so we recommend using ImPlot for all your 2D visualization needs.
