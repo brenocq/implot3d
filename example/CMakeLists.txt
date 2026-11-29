@@ -61,7 +61,9 @@ target_include_directories(implot PUBLIC ${implot_SOURCE_DIR})
 target_link_libraries(implot PUBLIC imgui)
 
 # Setup ImPlot3D
-set(IMPLOT3D_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
+# The ImPlot3D sources to build, this repository by default. The digest CI job builds the PR base by pointing this at a checkout of it.
+set(IMPLOT3D_DIR "${CMAKE_CURRENT_SOURCE_DIR}/.." CACHE PATH "Directory with the ImPlot3D sources")
+set(IMPLOT3D_SOURCE_DIR ${IMPLOT3D_DIR})
 set(IMPLOT3D_SOURCE
     ${IMPLOT3D_SOURCE_DIR}/implot3d.cpp
     ${IMPLOT3D_SOURCE_DIR}/implot3d_demo.cpp
@@ -89,4 +91,12 @@ target_link_libraries(example PRIVATE implot implot3d)
 # Silence OpenGL deprecation warnings on macOS
 if(APPLE)
     target_compile_definitions(example PRIVATE GL_SILENCE_DEPRECATION)
+endif()
+
+# Verification tools (CI only, Linux and macOS): the draw-data digest, see ../.github/digest_implot3d.cpp.
+# digest_time.c replaces time() so that a demo that reads the clock draws the same frame on every run.
+option(IMPLOT3D_BUILD_VERIFY_TOOLS "Build digest_implot3d" OFF)
+if(IMPLOT3D_BUILD_VERIFY_TOOLS)
+    add_executable(digest_implot3d ../.github/digest_implot3d.cpp ../.github/digest_time.c)
+    target_link_libraries(digest_implot3d PRIVATE implot3d)
 endif()
