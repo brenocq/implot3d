@@ -10,10 +10,8 @@
 //  maintain consistency with ImPlot's API.
 
 // Table of Contents:
-// [SECTION] Constants
 // [SECTION] Generic Helpers
 // [SECTION] Internal Enumerations
-// [SECTION] Forward Declarations
 // [SECTION] Callbacks
 // [SECTION] Structs
 // [SECTION] Context Pointer
@@ -22,7 +20,6 @@
 // [SECTION] Item Utils
 // [SECTION] Plot Utils
 // [SECTION] Setup Utils
-// [SECTION] Formatter
 // [SECTION] Locator
 
 #pragma once
@@ -36,105 +33,31 @@
 #include "implot_internal.h" // ImPlot context: colormaps and style colors are shared with ImPlot
 
 //-----------------------------------------------------------------------------
-// [SECTION] Constants
-//-----------------------------------------------------------------------------
-
-// Default label format for axis labels
-#define IMPLOT3D_LABEL_FORMAT "%g"
-// Max character size for tick labels
-#define IMPLOT3D_LABEL_MAX_SIZE 32
-
-//-----------------------------------------------------------------------------
 // [SECTION] Generic Helpers
 //-----------------------------------------------------------------------------
 
 namespace ImPlot3D {
 
-// Computes the common (base-10) logarithm
-static inline double ImLog10(double x) { return log10(x); }
-// Computes the hyperbolic sine
-static inline double ImSinh(double x) { return sinh(x); }
-// Computes the inverse hyperbolic sine
-static inline double ImAsinh(double x) { return asinh(x); }
+// The generic helpers (ImLog10, ImSinh, ImAsinh, ImHasFlag, ImFlipFlag, ImPosMod, ImDoubleBits, ImNan, ImNanOrInf, ImConstrainNan,
+// ImAlmostEqual, FillRange, ...) come from implot_internal.h. The two below behave differently from ImPlot's ImRemap01 and ImConstrainInf.
 
-// ImHasFlag and ImFlipFlag come from implot_internal.h (global namespace, identical definitions)
-template <typename T> static inline T ImRemap01(T x, T x0, T x1) { return (x1 - x0) ? ((x - x0) / (x1 - x0)) : 0; }
-// Returns always positive modulo (assumes r != 0)
-static inline int ImPosMod(int l, int r) { return (l % r + r) % r; }
-// Returns the IEEE-754 bit pattern of val. NaN and infinity are tested on these bits rather than with isnan() or
-// comparisons, so the tests need no <cmath>, don't depend on whether isnan is a macro or a function, and keep
-// working when -ffast-math (-ffinite-math-only) or /fp:fast lets the compiler assume floats are never NaN or infinite.
-static inline ImU64 ImDoubleBits(double val) {
-    static_assert(sizeof(ImU64) == sizeof(double), "ImDoubleBits expects a 64-bit double");
-    ImU64 bits;
-    memcpy(&bits, &val, sizeof(bits));
-#if defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ && (defined(__GNUC__) || defined(__clang__))
-    __asm__("" : "+r"(bits)); // hide the bits from the optimizer, which would otherwise fold these tests to false
-#endif
-    return bits;
-}
-// Returns true if val is NAN
-static inline bool ImNan(double val) { return (ImDoubleBits(val) & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull; }
-// Returns true if val is NAN or INFINITY
-static inline bool ImNanOrInf(double val) { return (ImDoubleBits(val) & 0x7FF0000000000000ull) == 0x7FF0000000000000ull; }
-// Turns NANs to 0s
-static inline double ImConstrainNan(double val) { return ImNan(val) ? 0 : val; }
+// Linearly remaps x from [x0 x1] to [0 1]. Unlike ImPlot's ImRemap01, returns 0 for a zero-sized range instead of dividing by zero
+template <typename T> static inline T ImRemap01Safe(T x, T x0, T x1) { return (x1 - x0) ? ((x - x0) / (x1 - x0)) : 0; }
 // Turns infinity to floating point maximums
-// Clamped to half DBL_MAX to prevent overflow in size calculations (Max - Min)
-static inline double ImConstrainInf(double val) {
+// Unlike ImPlot's ImConstrainInf, clamped to half DBL_MAX to prevent overflow in size calculations (Max - Min)
+static inline double ImConstrainInf3D(double val) {
     const double max_val = DBL_MAX * 0.5;
     return val >= max_val ? max_val : val <= -max_val ? -max_val : val;
 }
-// True if two numbers are approximately equal using units in the last place.
-static inline bool ImAlmostEqual(double v1, double v2, int ulp = 2) {
-    return ImAbs(v1 - v2) < DBL_EPSILON * ImAbs(v1 + v2) * ulp || ImAbs(v1 - v2) < DBL_MIN;
-}
-// Set alpha channel of 32-bit color from float in range [0.0 1.0]
-static inline ImU32 ImAlphaU32(ImU32 col, float alpha) { return col & ~((ImU32)((1.0f - alpha) * 255) << IM_COL32_A_SHIFT); }
-// Mix color a and b by factor s in [0 256]
-static inline ImU32 ImMixU32(ImU32 a, ImU32 b, ImU32 s) {
-#ifdef IMPLOT3D_MIX64
-    const ImU32 af = 256 - s;
-    const ImU32 bf = s;
-    const ImU64 al = (a & 0x00ff00ff) | (((ImU64)(a & 0xff00ff00)) << 24);
-    const ImU64 bl = (b & 0x00ff00ff) | (((ImU64)(b & 0xff00ff00)) << 24);
-    const ImU64 mix = (al * af + bl * bf);
-    return ((mix >> 32) & 0xff00ff00) | ((mix & 0xff00ff00) >> 8);
-#else
-    const ImU32 af = 256 - s;
-    const ImU32 bf = s;
-    const ImU32 al = (a & 0x00ff00ff);
-    const ImU32 ah = (a & 0xff00ff00) >> 8;
-    const ImU32 bl = (b & 0x00ff00ff);
-    const ImU32 bh = (b & 0xff00ff00) >> 8;
-    const ImU32 ml = (al * af + bl * bf);
-    const ImU32 mh = (ah * af + bh * bf);
-    return (mh & 0xff00ff00) | ((ml & 0xff00ff00) >> 8);
-#endif
-}
-
-// Fills a buffer with n samples linear interpolated from vmin to vmax
-template <typename T> void FillRange(ImVector<T>& buffer, int n, T vmin, T vmax) {
-    buffer.resize(n);
-    T step = (vmax - vmin) / (n - 1);
-    for (int i = 0; i < n; ++i) {
-        buffer[i] = vmin + i * step;
-    }
-}
 
 } // namespace ImPlot3D
-
-//-----------------------------------------------------------------------------
-// [SECTION] Forward Declarations
-//-----------------------------------------------------------------------------
-
-struct ImPlot3DTicker;
 
 //------------------------------------------------------------------------------
 // [SECTION] Callbacks
 //------------------------------------------------------------------------------
 
-typedef void (*ImPlot3DLocator)(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data);
+// Same as ImPlotLocator, without the vertical flag (3D axes have no orientation) and with an ImPlot3DRange
+typedef void (*ImPlot3DLocator)(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Structs
@@ -187,70 +110,6 @@ struct ImDrawList3D {
     constexpr static unsigned int MaxIdx() { return sizeof(ImDrawIdx) == 2 ? 65535 : 4294967295; }
 };
 
-// Tick mark info
-struct ImPlot3DTick {
-    double PlotPos;
-    bool Major;
-    bool ShowLabel;
-    ImVec2 LabelSize;
-    int TextOffset;
-    int Idx;
-
-    ImPlot3DTick(double value, bool major, bool show_label) {
-        PlotPos = value;
-        Major = major;
-        ShowLabel = show_label;
-        TextOffset = -1;
-    }
-};
-
-// Collection of ticks
-struct ImPlot3DTicker {
-    ImVector<ImPlot3DTick> Ticks;
-    ImGuiTextBuffer TextBuffer;
-
-    ImPlot3DTicker() { Reset(); }
-
-    ImPlot3DTick& AddTick(double value, bool major, bool show_label, const char* label) {
-        ImPlot3DTick tick(value, major, show_label);
-        if (show_label && label != nullptr) {
-            tick.TextOffset = TextBuffer.size();
-            TextBuffer.append(label, label + strlen(label) + 1);
-            tick.LabelSize = ImGui::CalcTextSize(TextBuffer.Buf.Data + tick.TextOffset);
-        }
-        return AddTick(tick);
-    }
-
-    ImPlot3DTick& AddTick(double value, bool major, bool show_label, ImPlot3DFormatter formatter, void* data) {
-        ImPlot3DTick tick(value, major, show_label);
-        if (show_label && formatter != nullptr) {
-            char buff[IMPLOT3D_LABEL_MAX_SIZE];
-            tick.TextOffset = TextBuffer.size();
-            formatter(tick.PlotPos, buff, sizeof(buff), data);
-            TextBuffer.append(buff, buff + strlen(buff) + 1);
-            tick.LabelSize = ImGui::CalcTextSize(TextBuffer.Buf.Data + tick.TextOffset);
-        }
-        return AddTick(tick);
-    }
-
-    inline ImPlot3DTick& AddTick(ImPlot3DTick tick) {
-        tick.Idx = Ticks.size();
-        Ticks.push_back(tick);
-        return Ticks.back();
-    }
-
-    const char* GetText(int idx) const { return TextBuffer.Buf.Data + Ticks[idx].TextOffset; }
-
-    const char* GetText(const ImPlot3DTick& tick) const { return GetText(tick.Idx); }
-
-    void Reset() {
-        Ticks.shrink(0);
-        TextBuffer.Buf.shrink(0);
-    }
-
-    int TickCount() const { return Ticks.Size; }
-};
-
 // Holds axis information
 struct ImPlot3DAxis {
     // Flags
@@ -260,18 +119,18 @@ struct ImPlot3DAxis {
     ImPlot3DRange Range;
     ImPlotCond RangeCond;
     double NDCScale;
-    ImPlot3DScale Scale;
+    ImPlotScale Scale;
     // Label
     ImGuiTextBuffer Label;
     // Ticks
-    ImPlot3DTicker Ticker;
-    ImPlot3DFormatter Formatter;
+    ImPlotTicker Ticker;
+    ImPlotFormatter Formatter;
     void* FormatterData;
     ImPlot3DLocator Locator;
     bool ShowDefaultTicks;
     // Scale
-    ImPlot3DTransform TransformForward; // Custom axis forward transform
-    ImPlot3DTransform TransformInverse; // Custom axis inverse transform
+    ImPlotTransform TransformForward; // Custom axis forward transform
+    ImPlotTransform TransformInverse; // Custom axis inverse transform
     void* TransformData;                // Custom transform data set by the user
     ImPlot3DRange ScaledRange;          // Cached scaled range values
     // Fit data
@@ -297,7 +156,7 @@ struct ImPlot3DAxis {
         RangeCond = ImPlotCond_None;
         // Scale
         NDCScale = 1.0;
-        Scale = ImPlot3DScale_Linear;
+        Scale = ImPlotScale_Linear;
         TransformForward = TransformInverse = nullptr;
         TransformData = nullptr;
         // Ticks
@@ -321,7 +180,7 @@ struct ImPlot3DAxis {
     inline void Reset() {
         RangeCond = ImPlotCond_None;
         // Scale
-        Scale = ImPlot3DScale_Linear;
+        Scale = ImPlotScale_Linear;
         TransformForward = TransformInverse = nullptr;
         TransformData = nullptr;
         // Ticks
@@ -338,8 +197,8 @@ struct ImPlot3DAxis {
     }
 
     inline void SetRange(double v1, double v2) {
-        v1 = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(v1));
-        v2 = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(v2));
+        v1 = ImConstrainNan(ImPlot3D::ImConstrainInf3D(v1));
+        v2 = ImConstrainNan(ImPlot3D::ImConstrainInf3D(v2));
         Range.Min = ImMin(v1, v2);
         Range.Max = ImMax(v1, v2);
         Constrain();
@@ -349,7 +208,7 @@ struct ImPlot3DAxis {
     inline bool SetMin(double _min, bool force = false) {
         if (!force && IsLockedMin())
             return false;
-        _min = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(_min));
+        _min = ImConstrainNan(ImPlot3D::ImConstrainInf3D(_min));
 
         // Constraints
         if (_min < ConstraintRange.Min)
@@ -372,7 +231,7 @@ struct ImPlot3DAxis {
     inline bool SetMax(double _max, bool force = false) {
         if (!force && IsLockedMax())
             return false;
-        _max = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(_max));
+        _max = ImConstrainNan(ImPlot3D::ImConstrainInf3D(_max));
 
         // Constraints
         if (_max > ConstraintRange.Max)
@@ -393,8 +252,8 @@ struct ImPlot3DAxis {
     }
 
     inline void Constrain() {
-        Range.Min = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(Range.Min));
-        Range.Max = ImPlot3D::ImConstrainNan(ImPlot3D::ImConstrainInf(Range.Max));
+        Range.Min = ImConstrainNan(ImPlot3D::ImConstrainInf3D(Range.Min));
+        Range.Max = ImConstrainNan(ImPlot3D::ImConstrainInf3D(Range.Max));
         if (Range.Min < ConstraintRange.Min)
             Range.Min = ConstraintRange.Min;
         if (Range.Max > ConstraintRange.Max)
@@ -677,31 +536,15 @@ IMPLOT3D_API ImPlot3DRay NDCRayToPlotRay(const ImPlot3DRay& ray);
 
 IMPLOT3D_API void SetupLock();
 
-//-----------------------------------------------------------------------------
-// [SECTION] Transforms
-//-----------------------------------------------------------------------------
-
-static inline double TransformForward_Log10(double v, void*) { return ImLog10(v <= 0.0 ? DBL_MIN : v); }
-
-static inline double TransformInverse_Log10(double v, void*) { return ImPow(10, v); }
-
-static inline double TransformForward_SymLog(double v, void*) { return 2.0 * ImAsinh(v / 2.0); }
-
-static inline double TransformInverse_SymLog(double v, void*) { return 2.0 * ImSinh(v / 2.0); }
-
-//-----------------------------------------------------------------------------
-// [SECTION] Formatter
-//-----------------------------------------------------------------------------
-
-int Formatter_Default(double value, char* buff, int size, void* data);
-
 //------------------------------------------------------------------------------
 // [SECTION] Locator
 //------------------------------------------------------------------------------
 
-void Locator_Default(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data);
-void Locator_Log10(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data);
-void Locator_SymLog(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data);
+// Transforms and formatters are ImPlot's (ImPlot::TransformForward_Log10, ImPlot::Formatter_Default, ...). The locators below are thin
+// wrappers over ImPlot's tick helpers (ImPlot::AddTicksLinear, ImPlot::Locator_Log10, ImPlot::Locator_SymLog) with ImPlot3D's tick density.
+void Locator_Default(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
+void Locator_Log10(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
+void Locator_SymLog(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
 
 } // namespace ImPlot3D
 

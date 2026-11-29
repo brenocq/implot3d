@@ -13,7 +13,6 @@
 // [SECTION] Macros and Defines
 // [SECTION] Forward declarations and basic types
 // [SECTION] Flags & Enumerations
-// [SECTION] Callbacks
 // [SECTION] Context
 // [SECTION] Begin/End Plot
 // [SECTION] Setup
@@ -67,7 +66,6 @@ struct ImPlot3DQuat;
 typedef int ImPlot3DStyleVar; // -> ImPlot3DStyleVar_          // Enum: Style variables
 typedef int ImAxis3D;         // -> ImAxis3D_                  // Enum: Axis indices
 typedef int ImPlane3D;        // -> ImPlane3D_                 // Enum: Plane indices
-typedef int ImPlot3DScale;    // -> ImPlot3DScale_             // Enum: Axis scale (linear, log, etc.)
 
 // Flags
 typedef int ImPlot3DFlags;         // -> ImPlot3DFlags_         // Flags: for BeginPlot()
@@ -219,25 +217,6 @@ enum ImPlane3D_ {
     ImPlane3D_COUNT,
 };
 
-// Axis scale
-enum ImPlot3DScale_ {
-    ImPlot3DScale_Linear = 0, // Default linear scale
-    ImPlot3DScale_Log10,      // Base 10 log scale
-    ImPlot3DScale_SymLog,     // Symmetric base 10 log scale
-};
-
-//-----------------------------------------------------------------------------
-// [SECTION] Callbacks
-//-----------------------------------------------------------------------------
-
-// Callback signature for axis tick label formatter.
-// Given a numeric #value, format it into #buff with maximum #size characters.
-// Optionally use #user_data for context. Return the number of characters written (excluding null terminator)
-typedef int (*ImPlot3DFormatter)(double value, char* buff, int size, void* user_data);
-
-// Callback signature for axis transform
-typedef double (*ImPlot3DTransform)(double value, void* user_data);
-
 namespace ImPlot3D {
 
 //-----------------------------------------------------------------------------
@@ -315,8 +294,8 @@ IMPLOT3D_API void SetupAxis(ImAxis3D axis, const char* label = nullptr, ImPlot3D
 // Note: To invert an axis, use ImPlot3DAxisFlags_Invert with SetupAxis instead of swapping min/max
 IMPLOT3D_API void SetupAxisLimits(ImAxis3D axis, double v_min, double v_max, ImPlotCond cond = ImPlotCond_Once);
 
-// Sets the format of numeric axis labels via formatter callback. Given value, write a label into buff. Optionally pass user data
-IMPLOT3D_API void SetupAxisFormat(ImAxis3D axis, ImPlot3DFormatter formatter, void* data = nullptr);
+// Sets the format of numeric axis labels via formatter callback (ImPlotFormatter). Given value, write a label into buff. Optionally pass user data
+IMPLOT3D_API void SetupAxisFormat(ImAxis3D axis, ImPlotFormatter formatter, void* data = nullptr);
 
 // Sets an axis' ticks and optionally the labels. To keep the default ticks, set #keep_default=true
 IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, const double* values, int n_ticks, const char* const labels[] = nullptr, bool keep_default = false);
@@ -325,11 +304,11 @@ IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, const double* values, int n_tick
 IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, double v_min, double v_max, int n_ticks, const char* const labels[] = nullptr,
                                  bool keep_default = false);
 
-// Sets an axis' scale using built-in options
-IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlot3DScale scale);
+// Sets an axis' scale using built-in options (ImPlotScale_Linear, ImPlotScale_Log10 or ImPlotScale_SymLog; ImPlotScale_Time is not supported on 3D axes)
+IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlotScale scale);
 
-// Sets an axis' scale using user supplied forward and inverse transforms
-IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlot3DTransform forward, ImPlot3DTransform inverse, void* data = nullptr);
+// Sets an axis' scale using user supplied forward and inverse transforms (ImPlotTransform)
+IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlotTransform forward, ImPlotTransform inverse, void* data = nullptr);
 
 // Sets an axis' limits constraints. The axis will be constrained to never go below #v_min or above #v_max
 IMPLOT3D_API void SetupAxisLimitsConstraints(ImAxis3D axis, double v_min, double v_max);

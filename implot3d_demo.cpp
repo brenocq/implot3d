@@ -1253,7 +1253,7 @@ void Demo_LogScale() {
     }
 
     if (ImPlot3D::BeginPlot("Log Plot 3D", ImVec2(-1, 0))) {
-        ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlot3DScale_Log10);
+        ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_Log10);
         ImPlot3D::SetupAxesLimits(0.1, 100, 0, 10, -1, 1);
         ImPlot3D::PlotLine("f(x) = x", xs, xs, zs, 1001);
         ImPlot3D::PlotLine("f(x) = sin(x)+1", xs, ys1, zs, 1001);
@@ -1273,7 +1273,7 @@ void Demo_SymmetricLogScale() {
         zs[i] = 0.0;
     }
     if (ImPlot3D::BeginPlot("SymLog Plot", ImVec2(-1, 0))) {
-        ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlot3DScale_SymLog);
+        ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_SymLog);
         ImPlot3D::PlotLine("f(x) = a*x+b", xs, ys2, zs, 1001);
         ImPlot3D::PlotLine("f(x) = sin(x)", xs, ys1, zs, 1001);
         ImPlot3D::EndPlot();

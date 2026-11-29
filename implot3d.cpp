@@ -17,7 +17,6 @@
 // [SECTION] Legend Utils
 // [SECTION] Mouse Position Utils
 // [SECTION] Plot Box Utils
-// [SECTION] Formatter
 // [SECTION] Locator
 // [SECTION] Context Menus
 // [SECTION] Begin/End Plot
@@ -108,6 +107,24 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          // After
                          ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
                          ImPlot::GetStyle().LegendPadding = ImVec2(5, 5);
+                         ```
+- 2026/11/29 (0.6) - Axis scales, formatters, transforms and the ticker are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
+                     ImPlot3DScale -> ImPlotScale, ImPlot3DScale_Linear/Log10/SymLog -> ImPlotScale_Linear/Log10/SymLog (Log10 was 1 and is now 2,
+                     SymLog was 2 and is now 3: rebuild or use the names, never the numbers; ImPlotScale_Time asserts on a 3D axis),
+                     ImPlot3DFormatter -> ImPlotFormatter, ImPlot3DTransform -> ImPlotTransform, ImPlot3DTick/ImPlot3DTicker -> ImPlotTick/
+                     ImPlotTicker (internal API). Internal API: ImPlot3DLocator takes an ImPlotTicker and an ImPlotFormatter, ImPlot3D::Formatter_Default,
+                     TransformForward_XXX/TransformInverse_XXX, AddTicksCustom, AddTicksLogarithmic, CalcLogarithmicExponents, CalcSymLogPixel and
+                     NiceNum -> ImPlot::XXX, IMPLOT3D_LABEL_FORMAT/IMPLOT3D_LABEL_MAX_SIZE -> IMPLOT_LABEL_FORMAT/IMPLOT_LABEL_MAX_SIZE,
+                     and the generic helpers ImPlot3D::ImLog10/ImSinh/ImAsinh/ImPosMod/ImNan/ImNanOrInf/ImConstrainNan/ImAlmostEqual/ImAlphaU32/
+                     ImMixU32/FillRange -> ImPlot's (global or ImPlot::). ImPlot3D::ImRemap01 and ImPlot3D::ImConstrainInf were renamed
+                     ImRemap01Safe and ImConstrainInf3D, because they behave differently from ImPlot's.
+                         ```cpp
+                         // Before
+                         ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlot3DScale_Log10);
+                         int format(double v, char* buff, int size, void* data); // an ImPlot3DFormatter
+                         // After
+                         ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_Log10);
+                         int format(double v, char* buff, int size, void* data); // an ImPlotFormatter
                          ```
 - 2026/04/04 (0.4) - PlotMesh signature changed: the ImPlot3DPoint* overload is deprecated and will be removed in v1.0.
                      A new overload accepting separate coordinate arrays (vtx_xs, vtx_ys, vtx_zs) was added, matching
@@ -395,7 +412,7 @@ void RenderMousePos() {
     if (mouse_plot_pos.IsNaN())
         mouse_plot_pos = PixelsToPlotPlane(mouse_pos, ImPlane3D_XY, true);
 
-    char buff[IMPLOT3D_LABEL_MAX_SIZE];
+    char buff[IMPLOT_LABEL_MAX_SIZE];
     if (!mouse_plot_pos.IsNaN()) {
         ImGuiTextBuffer builder;
         builder.append("(");
@@ -403,7 +420,7 @@ void RenderMousePos() {
             ImPlot3DAxis& axis = plot.Axes[i];
             if (i > 0)
                 builder.append(", ");
-            axis.Formatter(mouse_plot_pos[i], buff, IMPLOT3D_LABEL_MAX_SIZE, axis.FormatterData);
+            axis.Formatter(mouse_plot_pos[i], buff, IMPLOT_LABEL_MAX_SIZE, axis.FormatterData);
             builder.append(buff);
         }
         builder.append(")");
@@ -764,7 +781,7 @@ void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DP
         // Render grid lines along u axis (axis_u)
         if (!ImHasFlag(axis_u.Flags, ImPlot3DAxisFlags_NoGridLines))
             for (int t = 0; t < axis_u.Ticker.TickCount(); ++t) {
-                const ImPlot3DTick& tick = axis_u.Ticker.Ticks[t];
+                const ImPlotTick& tick = axis_u.Ticker.Ticks[t];
 
                 // Compute position along u
                 double t_u = (tick.PlotPos - axis_u.Range.Min) / (axis_u.Range.Max - axis_u.Range.Min);
@@ -790,7 +807,7 @@ void RenderGrid(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPlot3DP
         // Render grid lines along v axis (axis_v)
         if (!ImHasFlag(axis_v.Flags, ImPlot3DAxisFlags_NoGridLines))
             for (int t = 0; t < axis_v.Ticker.TickCount(); ++t) {
-                const ImPlot3DTick& tick = axis_v.Ticker.Ticks[t];
+                const ImPlotTick& tick = axis_v.Ticker.Ticks[t];
 
                 // Compute position along v
                 double t_v = (tick.PlotPos - axis_v.Range.Min) / (axis_v.Range.Max - axis_v.Range.Min);
@@ -899,7 +916,7 @@ void RenderTickMarks(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImPl
         const double minor_size_ndc = 0.03;
 
         for (int t = 0; t < axis.Ticker.TickCount(); ++t) {
-            const ImPlot3DTick& tick = axis.Ticker.Ticks[t];
+            const ImPlotTick& tick = axis.Ticker.Ticks[t];
             double v = (tick.PlotPos - axis.Range.Min) / (axis.Range.Max - axis.Range.Min);
 
             // Skip ticks that are out of range
@@ -931,7 +948,7 @@ float ComputeMaxTickLabelExtent(const ImPlot3DAxis& axis) {
     // so LabelSize.x (the text advance width) fully contributes to the outward extent.
     float max_extent = 0.0f;
     for (int t = 0; t < axis.Ticker.TickCount(); ++t) {
-        const ImPlot3DTick& tick = axis.Ticker.Ticks[t];
+        const ImPlotTick& tick = axis.Ticker.Ticks[t];
         if (!tick.ShowLabel)
             continue;
         max_extent = ImMax(max_extent, tick.LabelSize.x * 0.5f);
@@ -990,7 +1007,7 @@ void RenderTickLabels(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImP
 
         // Loop over ticks
         for (int t = 0; t < axis.Ticker.TickCount(); ++t) {
-            const ImPlot3DTick& tick = axis.Ticker.Ticks[t];
+            const ImPlotTick& tick = axis.Ticker.Ticks[t];
             if (!tick.ShowLabel)
                 continue;
 
@@ -1006,7 +1023,7 @@ void RenderTickLabels(ImDrawList* draw_list, const ImPlot3DPlot& plot, const ImP
             ImVec2 tick_pos_pix = PlotToPixels(tick_pos);
 
             // Get the tick label text
-            const char* label = axis.Ticker.GetText(tick);
+            const char* label = axis.Ticker.GetText(tick.Idx);
 
             // Adjust label position by offset
             ImVec2 label_pos_pix = tick_pos_pix + offset_pix;
@@ -1274,80 +1291,26 @@ void RenderPlotBox(ImDrawList* draw_list, const ImPlot3DPlot& plot) {
     RenderAxisLabels(draw_list, plot, corners, corners_pix, axis_corners);
 }
 
-//-----------------------------------------------------------------------------
-// [SECTION] Formatter
-//-----------------------------------------------------------------------------
-
-int Formatter_Default(double value, char* buff, int size, void* data) {
-    char* fmt = (char*)data;
-    return ImFormatString(buff, size, fmt, value);
-}
-
 //------------------------------------------------------------------------------
 // [SECTION] Locator
 //------------------------------------------------------------------------------
 
-double NiceNum(double x, bool round) {
-    double f;
-    double nf;
-    int expv = (int)floor(ImLog10(x));
-    f = x / ImPow(10.0, (double)expv);
-    if (round)
-        if (f < 1.5)
-            nf = 1;
-        else if (f < 3)
-            nf = 2;
-        else if (f < 7)
-            nf = 5;
-        else
-            nf = 10;
-    else if (f <= 1)
-        nf = 1;
-    else if (f <= 2)
-        nf = 2;
-    else if (f <= 5)
-        nf = 5;
-    else
-        nf = 10;
-    return nf * ImPow(10.0, expv);
-}
+// The tick helpers (AddTicksLinear, Locator_Log10, Locator_SymLog, AddTicksCustom) are ImPlot's. These locators only choose the tick
+// density of 3D axes and convert the range.
 
-void Locator_Default(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data) {
+static inline ImPlotRange ToImPlotRange(const ImPlot3DRange& range) { return ImPlotRange(range.Min, range.Max); }
+
+// Linear locator with the tick density of 3D axes, as an ImPlotLocator (it is also the linear part of the SymLog locator)
+static void Locator_Linear(ImPlotTicker& ticker, const ImPlotRange& range, float pixels, bool /*vertical*/, ImPlotFormatter formatter,
+                           void* formatter_data) {
     if (range.Min == range.Max)
         return;
     const int nMinor = ImMin(ImMax(1, (int)IM_ROUND(pixels / 30.0f)), 5);
     const int nMajor = ImMax(2, (int)IM_ROUND(pixels / 80.0f));
     const int max_ticks_labels = 7;
-    const double nice_range = NiceNum(range.Size() * 0.99, false);
-    double interval = NiceNum(nice_range / (nMajor - 1), true);
-    // Keep interval >= one ULP so `major += interval` always advances (e.g. range from SetupAxisLimits(v, v))
-    const double magnitude = ImMax(ImAbs(range.Min), ImAbs(range.Max));
-    const double min_interval = nextafter(magnitude, HUGE_VAL) - magnitude;
-    if (interval < min_interval)
-        interval = min_interval;
-    const double graphmin = floor(range.Min / interval) * interval;
-    const double graphmax = ceil(range.Max / interval) * interval;
-    bool first_major_set = false;
-    int first_major_idx = 0;
     const int idx0 = ticker.TickCount(); // Ticker may have user custom ticks
-    for (double major = graphmin; major < graphmax + 0.5 * interval; major += interval) {
-        // Is this zero? combat zero formatting issues
-        if (major - interval < 0 && major + interval > 0)
-            major = 0;
-        if (range.Contains(major)) {
-            if (!first_major_set) {
-                first_major_idx = ticker.TickCount();
-                first_major_set = true;
-            }
-            ticker.AddTick(major, true, true, formatter, formatter_data);
-        }
-        for (int i = 1; i < nMinor; i++) {
-            double minor = major + i * interval / nMinor;
-            if (range.Contains(minor)) {
-                ticker.AddTick(minor, false, true, formatter, formatter_data);
-            }
-        }
-    }
+    int first_major_idx = 0;
+    ImPlot::AddTicksLinear(range, nMajor, nMinor, ticker, formatter, formatter_data, &first_major_idx);
 
     // Prune tick labels
     if (ticker.TickCount() > max_ticks_labels) {
@@ -1358,94 +1321,16 @@ void Locator_Default(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float p
     }
 }
 
-bool CalcLogarithmicExponents(const ImPlot3DRange& range, float pix, int& exp_min, int& exp_max, int& exp_step) {
-    if (range.Min * range.Max > 0) {
-        const int nMajor = ImMax(2, (int)IM_ROUND(pix * 0.01f)); // TODO: magic numbers
-        double log_min = ImLog10(ImAbs(range.Min));
-        double log_max = ImLog10(ImAbs(range.Max));
-        double log_a = ImMin(log_min, log_max);
-        double log_b = ImMax(log_min, log_max);
-        exp_step = ImMax(1, (int)(log_b - log_a) / nMajor);
-        exp_min = (int)log_a;
-        exp_max = (int)log_b;
-        if (exp_step != 1) {
-            while (exp_step % 3 != 0)
-                exp_step++; // make step size multiple of three
-            while (exp_min % exp_step != 0)
-                exp_min--; // decrease exp_min until exp_min + N * exp_step will be 0
-        }
-        return true;
-    }
-    return false;
+void Locator_Default(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
+    Locator_Linear(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data);
 }
 
-void AddTicksLogarithmic(const ImPlot3DRange& range, int exp_min, int exp_max, int exp_step, ImPlot3DTicker& ticker, ImPlot3DFormatter formatter,
-                         void* data) {
-    const double sign = ImSign(range.Max);
-    for (int e = exp_min - exp_step; e < (exp_max + exp_step); e += exp_step) {
-        double major1 = sign * ImPow(10, (double)(e));
-        double major2 = sign * ImPow(10, (double)(e + 1));
-        double interval = (major2 - major1) / 9;
-        if (major1 >= (range.Min - DBL_EPSILON) && major1 <= (range.Max + DBL_EPSILON))
-            ticker.AddTick(major1, true, true, formatter, data);
-        for (int j = 0; j < exp_step; ++j) {
-            major1 = sign * ImPow(10, (double)(e + j));
-            major2 = sign * ImPow(10, (double)(e + j + 1));
-            interval = (major2 - major1) / 9;
-            for (int i = 1; i < (9 + (int)(j < (exp_step - 1))); ++i) {
-                double minor = major1 + i * interval;
-                if (minor >= (range.Min - DBL_EPSILON) && minor <= (range.Max + DBL_EPSILON))
-                    ticker.AddTick(minor, false, false, formatter, data);
-            }
-        }
-    }
+void Locator_Log10(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
+    ImPlot::Locator_Log10(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data);
 }
 
-void Locator_Log10(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data) {
-    int exp_min, exp_max, exp_step;
-    if (CalcLogarithmicExponents(range, pixels, exp_min, exp_max, exp_step))
-        AddTicksLogarithmic(range, exp_min, exp_max, exp_step, ticker, formatter, formatter_data);
-}
-
-float CalcSymLogPixel(double plt, const ImPlot3DRange& range, float pixels) {
-    double scaleToPixels = pixels / range.Size();
-    double scaleMin = TransformForward_SymLog(range.Min, nullptr);
-    double scaleMax = TransformForward_SymLog(range.Max, nullptr);
-    double s = TransformForward_SymLog(plt, nullptr);
-    double t = (s - scaleMin) / (scaleMax - scaleMin);
-    plt = range.Min + range.Size() * t;
-
-    return (float)(0 + scaleToPixels * (plt - range.Min));
-}
-
-void Locator_SymLog(ImPlot3DTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlot3DFormatter formatter, void* formatter_data) {
-    if (range.Min >= -1 && range.Max <= 1)
-        Locator_Default(ticker, range, pixels, formatter, formatter_data);
-    else if (range.Min * range.Max < 0) { // cross zero
-        const float pix_min = 0;
-        const float pix_max = pixels;
-        const float pix_p1 = CalcSymLogPixel(1, range, pixels);
-        const float pix_n1 = CalcSymLogPixel(-1, range, pixels);
-        int exp_min_p, exp_max_p, exp_step_p;
-        int exp_min_n, exp_max_n, exp_step_n;
-        CalcLogarithmicExponents(ImPlot3DRange(1, range.Max), ImAbs(pix_max - pix_p1), exp_min_p, exp_max_p, exp_step_p);
-        CalcLogarithmicExponents(ImPlot3DRange(range.Min, -1), ImAbs(pix_n1 - pix_min), exp_min_n, exp_max_n, exp_step_n);
-        int exp_step = ImMax(exp_step_n, exp_step_p);
-        ticker.AddTick(0, true, true, formatter, formatter_data);
-        AddTicksLogarithmic(ImPlot3DRange(1, range.Max), exp_min_p, exp_max_p, exp_step, ticker, formatter, formatter_data);
-        AddTicksLogarithmic(ImPlot3DRange(range.Min, -1), exp_min_n, exp_max_n, exp_step, ticker, formatter, formatter_data);
-    } else {
-        Locator_Log10(ticker, range, pixels, formatter, formatter_data);
-    }
-}
-
-void AddTicksCustom(const double* values, const char* const labels[], int n, ImPlot3DTicker& ticker, ImPlot3DFormatter formatter, void* data) {
-    for (int i = 0; i < n; i++) {
-        if (labels != nullptr)
-            ticker.AddTick(values[i], false, true, labels[i]);
-        else
-            ticker.AddTick(values[i], false, true, formatter, data);
-    }
+void Locator_SymLog(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
+    ImPlot::Locator_SymLog(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data, Locator_Linear);
 }
 
 //------------------------------------------------------------------------------
@@ -1840,7 +1725,7 @@ void SetupAxisLimits(ImAxis3D idx, double min_lim, double max_lim, ImPlotCond co
     }
 }
 
-void SetupAxisFormat(ImAxis3D idx, ImPlot3DFormatter formatter, void* data) {
+void SetupAxisFormat(ImAxis3D idx, ImPlotFormatter formatter, void* data) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "Setup needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
@@ -1857,8 +1742,8 @@ void SetupAxisTicks(ImAxis3D idx, const double* values, int n_ticks, const char*
     ImPlot3DPlot& plot = *gp.CurrentPlot;
     ImPlot3DAxis& axis = plot.Axes[idx];
     axis.ShowDefaultTicks = keep_default;
-    AddTicksCustom(values, labels, n_ticks, axis.Ticker, axis.Formatter ? axis.Formatter : Formatter_Default,
-                   (axis.Formatter && axis.FormatterData) ? axis.FormatterData : (void*)IMPLOT3D_LABEL_FORMAT);
+    ImPlot::AddTicksCustom(values, labels, n_ticks, axis.Ticker, axis.Formatter ? axis.Formatter : ImPlot::Formatter_Default,
+                           (axis.Formatter && axis.FormatterData) ? axis.FormatterData : (void*)IMPLOT_LABEL_FORMAT);
 }
 
 void SetupAxisTicks(ImAxis3D idx, double v_min, double v_max, int n_ticks, const char* const labels[], bool keep_default) {
@@ -1868,28 +1753,31 @@ void SetupAxisTicks(ImAxis3D idx, double v_min, double v_max, int n_ticks, const
     IM_ASSERT_USER_ERROR(labels == nullptr || n_ticks >= 2, "When providing custom labels, n_ticks must be at least 2!");
     n_ticks = n_ticks < 2 ? 2 : n_ticks;
     ImVector<double> temp;
-    FillRange(temp, n_ticks, v_min, v_max);
+    ImPlot::FillRange(temp, n_ticks, v_min, v_max);
     SetupAxisTicks(idx, temp.Data, n_ticks, labels, keep_default);
 }
 
-void SetupAxisScale(ImAxis3D idx, ImPlot3DScale scale) {
+void SetupAxisScale(ImAxis3D idx, ImPlotScale scale) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "Setup needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
+    IM_ASSERT_USER_ERROR(scale != ImPlotScale_Time, "ImPlotScale_Time is not supported on 3D axes!");
+    if (scale == ImPlotScale_Time)
+        return;
     ImPlot3DPlot& plot = *gp.CurrentPlot;
     ImPlot3DAxis& axis = plot.Axes[idx];
     axis.Scale = scale;
     switch (scale) {
-        case ImPlot3DScale_Log10:
-            axis.TransformForward = TransformForward_Log10;
-            axis.TransformInverse = TransformInverse_Log10;
+        case ImPlotScale_Log10:
+            axis.TransformForward = ImPlot::TransformForward_Log10;
+            axis.TransformInverse = ImPlot::TransformInverse_Log10;
             axis.TransformData = nullptr;
             axis.Locator = Locator_Log10;
             axis.ConstraintRange = ImPlot3DRange(FLT_MIN, INFINITY);
             break;
-        case ImPlot3DScale_SymLog:
-            axis.TransformForward = TransformForward_SymLog;
-            axis.TransformInverse = TransformInverse_SymLog;
+        case ImPlotScale_SymLog:
+            axis.TransformForward = ImPlot::TransformForward_SymLog;
+            axis.TransformInverse = ImPlot::TransformInverse_SymLog;
             axis.TransformData = nullptr;
             axis.Locator = Locator_SymLog;
             axis.ConstraintRange = ImPlot3DRange(-INFINITY, INFINITY);
@@ -1904,7 +1792,7 @@ void SetupAxisScale(ImAxis3D idx, ImPlot3DScale scale) {
     }
 }
 
-void SetupAxisScale(ImAxis3D idx, ImPlot3DTransform forward, ImPlot3DTransform inverse, void* data) {
+void SetupAxisScale(ImAxis3D idx, ImPlotTransform forward, ImPlotTransform inverse, void* data) {
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr && !gp.CurrentPlot->SetupLocked,
                          "Setup needs to be called after BeginPlot and before any setup locking functions (e.g. PlotX)!");
@@ -2738,9 +2626,9 @@ void SetupLock() {
 
         // Set formatter
         if (axis.Formatter == nullptr) {
-            axis.Formatter = Formatter_Default;
+            axis.Formatter = ImPlot::Formatter_Default;
             if (axis.FormatterData == nullptr)
-                axis.FormatterData = (void*)IMPLOT3D_LABEL_FORMAT;
+                axis.FormatterData = (void*)IMPLOT_LABEL_FORMAT;
         }
 
         // Set locator
@@ -3042,7 +2930,7 @@ ImPlot3DPoint ImPlot3DPoint::Normalized() const {
 
 ImPlot3DPoint operator*(double lhs, const ImPlot3DPoint& rhs) { return ImPlot3DPoint(lhs * rhs.x, lhs * rhs.y, lhs * rhs.z); }
 
-bool ImPlot3DPoint::IsNaN() const { return ImPlot3D::ImNan(x) || ImPlot3D::ImNan(y) || ImPlot3D::ImNan(z); }
+bool ImPlot3DPoint::IsNaN() const { return ImNan(x) || ImNan(y) || ImNan(z); }
 
 //-----------------------------------------------------------------------------
 // [SECTION] ImPlot3DBox
@@ -3484,18 +3372,18 @@ bool ImPlot3DAxis::IsAutoFitting() const { return ImHasFlag(Flags, ImPlot3DAxisF
 void ImPlot3DAxis::ExtendFit(double value) {
     // Only extend fit with values that are within the constraint range
     // This is critical for log scale where negative/zero values should be ignored
-    if (!ImPlot3D::ImNanOrInf(value) && value >= ConstraintRange.Min && value <= ConstraintRange.Max) {
+    if (!ImNanOrInf(value) && value >= ConstraintRange.Min && value <= ConstraintRange.Max) {
         FitExtents.Min = ImMin(FitExtents.Min, value);
         FitExtents.Max = ImMax(FitExtents.Max, value);
     }
 }
 
 void ImPlot3DAxis::ApplyFit() {
-    if (!IsLockedMin() && !ImPlot3D::ImNanOrInf(FitExtents.Min))
+    if (!IsLockedMin() && !ImNanOrInf(FitExtents.Min))
         Range.Min = FitExtents.Min;
-    if (!IsLockedMax() && !ImPlot3D::ImNanOrInf(FitExtents.Max))
+    if (!IsLockedMax() && !ImNanOrInf(FitExtents.Max))
         Range.Max = FitExtents.Max;
-    if (ImPlot3D::ImAlmostEqual(Range.Min, Range.Max)) {
+    if (ImAlmostEqual(Range.Min, Range.Max)) {
         Range.Max += 0.5;
         Range.Min -= 0.5;
     }
@@ -3511,7 +3399,7 @@ void ImPlot3DAxis::ApplyFit() {
 
 void ImPlot3DPlot::ExtendFit(const ImPlot3DPoint& point) {
     for (int i = 0; i < 3; i++) {
-        if (!ImPlot3D::ImNanOrInf(point[i]) && Axes[i].FitThisFrame)
+        if (!ImNanOrInf(point[i]) && Axes[i].FitThisFrame)
             Axes[i].ExtendFit(point[i]);
     }
 }
@@ -3563,7 +3451,7 @@ ImPlot3DStyle::ImPlot3DStyle() {
 // [SECTION] Metrics
 //-----------------------------------------------------------------------------
 
-void ShowTicksMetrics(const ImPlot3DTicker& ticker) { ImGui::BulletText("Size: %d", ticker.TickCount()); }
+void ShowTicksMetrics(const ImPlotTicker& ticker) { ImGui::BulletText("Size: %d", ticker.TickCount()); }
 
 void ShowAxisMetrics(const ImPlot3DAxis& axis) {
     ImGui::BulletText("Label: %s", axis.GetLabel());
