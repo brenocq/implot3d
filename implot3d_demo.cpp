@@ -1863,18 +1863,48 @@ void InputMapping(const char* label, ImGuiMouseButton* b, int* k) {
     }
 }
 
-void ShowInputMapping() {
+void DemoInputMapping() {
+    IMGUI_DEMO_MARKER("Custom/Input Mapping");
+    ImPlotInputMap& shared = ImPlot::GetInputMap();
     ImPlot3DInputMap& map = ImPlot3D::GetInputMap();
-    if (ImGui::Button("Reset"))
-        ImPlot3D::MapInputDefault(&map);
-    InputMapping("Pan", &map.Pan, &map.PanMod);
-    InputMapping("Fit", &map.Fit, nullptr);
-    InputMapping("Reset Rotate", &map.ResetRotate, nullptr);
+
+    // The 3D-only actions are mapped by ImPlot3D, the ones shared with 2D plots by ImPlot: switch both together
+    static int preset = 0;
+    ImGui::SetNextItemWidth(150);
+    if (ImGui::Combo("Preset", &preset, "Default\0Reversed\0")) {
+        if (preset == 0) {
+            ImPlot::MapInputDefault();
+            ImPlot3D::MapInputDefault();
+        } else {
+            ImPlot::MapInputReverse();
+            ImPlot3D::MapInputReverse();
+        }
+    }
+
+    ImGui::SeparatorText("ImPlot3D::GetInputMap() (3D only)");
     InputMapping("Rotate", &map.Rotate, &map.RotateMod);
-    InputMapping("Menu", &map.Menu, nullptr);
-    InputMapping("OverrideMod", nullptr, &map.OverrideMod);
-    InputMapping("ZoomMod", nullptr, &map.ZoomMod);
-    ImGui::SliderFloat("ZoomRate", &map.ZoomRate, -1, 1);
+    InputMapping("ResetRotate", &map.ResetRotate, nullptr);
+
+    ImGui::SeparatorText("ImPlot::GetInputMap() (shared with 2D plots)");
+    InputMapping("Pan", &shared.Pan, &shared.PanMod);
+    InputMapping("Fit", &shared.Fit, nullptr);
+    InputMapping("Menu", &shared.Menu, nullptr);
+    InputMapping("ZoomMod", nullptr, &shared.ZoomMod);
+    ImGui::SliderFloat("ZoomRate", &shared.ZoomRate, -1, 1);
+    ImGui::TextDisabled("The middle button zooms by dragging, unless it is mapped to pan, rotate or the menu.");
+
+    ImGui::Separator();
+    if (ImPlot3D::BeginPlot("Input Mapping##Plot", ImVec2(-1, 300))) {
+        static float xs[100], ys[100], zs[100];
+        for (int i = 0; i < 100; i++) {
+            float t = i / 99.0f * 4.0f * IM_PI;
+            xs[i] = ImCos(t);
+            ys[i] = ImSin(t);
+            zs[i] = t / (4.0f * IM_PI);
+        }
+        ImPlot3D::PlotLine("Helix", xs, ys, zs, 100);
+        ImPlot3D::EndPlot();
+    }
 }
 
 //-----------------------------------------------------------------------------
@@ -1997,7 +2027,7 @@ void ShowAllDemos() {
             DemoHeader("Custom Rendering", DemoCustomRendering);
             DemoHeader("Custom Overlay", DemoCustomOverlay);
             DemoHeader("Custom Per-Point Style", DemoCustomPerPointStyle);
-            DemoHeader("Show Input Mapping", ShowInputMapping);
+            DemoHeader("Input Mapping", DemoInputMapping);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Config")) {
