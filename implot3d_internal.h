@@ -33,6 +33,7 @@
 
 #ifndef IMGUI_DISABLE
 #include "imgui_internal.h"
+#include "implot_internal.h" // ImPlot context: colormaps and style colors are shared with ImPlot
 
 //-----------------------------------------------------------------------------
 // [SECTION] Constants
@@ -56,10 +57,7 @@ static inline double ImSinh(double x) { return sinh(x); }
 // Computes the inverse hyperbolic sine
 static inline double ImAsinh(double x) { return asinh(x); }
 
-// Returns true if flag is set
-template <typename TSet, typename TFlag> static inline bool ImHasFlag(TSet set, TFlag flag) { return (set & flag) == flag; }
-// Flips a flag in a flagset
-template <typename TSet, typename TFlag> static inline void ImFlipFlag(TSet& set, TFlag flag) { ImHasFlag(set, flag) ? set &= ~flag : set |= flag; }
+// ImHasFlag and ImFlipFlag come from implot_internal.h (global namespace, identical definitions)
 template <typename T> static inline T ImRemap01(T x, T x0, T x1) { return (x1 - x0) ? ((x - x0) / (x1 - x0)) : 0; }
 // Returns always positive modulo (assumes r != 0)
 static inline int ImPosMod(int l, int r) { return (l % r + r) % r; }
@@ -218,113 +216,6 @@ struct ImPlot3DNextItemData {
         IsAutoFill = true;
         IsAutoLine = true;
         Hidden = false;
-    }
-};
-
-// Colormap data storage
-struct ImPlot3DColormapData {
-    ImVector<ImU32> Keys;
-    ImVector<int> KeyCounts;
-    ImVector<int> KeyOffsets;
-    ImVector<ImU32> Tables;
-    ImVector<int> TableSizes;
-    ImVector<int> TableOffsets;
-    ImGuiTextBuffer Text;
-    ImVector<int> TextOffsets;
-    ImVector<bool> Quals;
-    ImGuiStorage Map;
-    int Count;
-
-    ImPlot3DColormapData() { Count = 0; }
-
-    int Append(const char* name, const ImU32* keys, int count, bool qual) {
-        if (GetIndex(name) != -1)
-            return -1;
-        KeyOffsets.push_back(Keys.size());
-        KeyCounts.push_back(count);
-        Keys.reserve(Keys.size() + count);
-        for (int i = 0; i < count; ++i)
-            Keys.push_back(keys[i]);
-        TextOffsets.push_back(Text.size());
-        Text.append(name, name + strlen(name) + 1);
-        Quals.push_back(qual);
-        ImGuiID id = ImHashStr(name);
-        int idx = Count++;
-        Map.SetInt(id, idx);
-        _AppendTable(idx);
-        return idx;
-    }
-
-    void _AppendTable(ImPlot3DColormap cmap) {
-        int key_count = GetKeyCount(cmap);
-        const ImU32* keys = GetKeys(cmap);
-        int off = Tables.size();
-        TableOffsets.push_back(off);
-        if (IsQual(cmap)) {
-            Tables.reserve(key_count);
-            for (int i = 0; i < key_count; ++i)
-                Tables.push_back(keys[i]);
-            TableSizes.push_back(key_count);
-        } else {
-            int max_size = 255 * (key_count - 1) + 1;
-            Tables.reserve(off + max_size);
-            // ImU32 last = keys[0];
-            // Tables.push_back(last);
-            // int n = 1;
-            for (int i = 0; i < key_count - 1; ++i) {
-                for (int s = 0; s < 255; ++s) {
-                    ImU32 a = keys[i];
-                    ImU32 b = keys[i + 1];
-                    ImU32 c = ImPlot3D::ImMixU32(a, b, (ImU32)s);
-                    // if (c != last) {
-                    Tables.push_back(c);
-                    // last = c;
-                    // n++;
-                    // }
-                }
-            }
-            ImU32 c = keys[key_count - 1];
-            // if (c != last) {
-            Tables.push_back(c);
-            // n++;
-            // }
-            // TableSizes.push_back(n);
-            TableSizes.push_back(max_size);
-        }
-    }
-
-    void RebuildTables() {
-        Tables.resize(0);
-        TableSizes.resize(0);
-        TableOffsets.resize(0);
-        for (int i = 0; i < Count; ++i)
-            _AppendTable(i);
-    }
-
-    inline bool IsQual(ImPlot3DColormap cmap) const { return Quals[cmap]; }
-    inline const char* GetName(ImPlot3DColormap cmap) const { return cmap < Count ? Text.Buf.Data + TextOffsets[cmap] : nullptr; }
-    inline ImPlot3DColormap GetIndex(const char* name) const {
-        ImGuiID key = ImHashStr(name);
-        return Map.GetInt(key, -1);
-    }
-
-    inline const ImU32* GetKeys(ImPlot3DColormap cmap) const { return &Keys[KeyOffsets[cmap]]; }
-    inline int GetKeyCount(ImPlot3DColormap cmap) const { return KeyCounts[cmap]; }
-    inline ImU32 GetKeyColor(ImPlot3DColormap cmap, int idx) const { return Keys[KeyOffsets[cmap] + idx]; }
-    inline void SetKeyColor(ImPlot3DColormap cmap, int idx, ImU32 value) {
-        Keys[KeyOffsets[cmap] + idx] = value;
-        RebuildTables();
-    }
-
-    inline const ImU32* GetTable(ImPlot3DColormap cmap) const { return &Tables[TableOffsets[cmap]]; }
-    inline int GetTableSize(ImPlot3DColormap cmap) const { return TableSizes[cmap]; }
-    inline ImU32 GetTableColor(ImPlot3DColormap cmap, int idx) const { return Tables[TableOffsets[cmap] + idx]; }
-
-    inline ImU32 LerpTable(ImPlot3DColormap cmap, float t) const {
-        int off = TableOffsets[cmap];
-        int siz = TableSizes[cmap];
-        int idx = Quals[cmap] ? ImClamp((int)(siz * t), 0, siz - 1) : (int)((siz - 1) * t + 0.5f);
-        return Tables[off + idx];
     }
 };
 
@@ -663,15 +554,15 @@ struct ImPlot3DAxis {
     }
 
     inline bool IsRangeLocked() const { return RangeCond == ImPlot3DCond_Always; }
-    inline bool IsLockedMin() const { return IsRangeLocked() || ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_LockMin); }
-    inline bool IsLockedMax() const { return IsRangeLocked() || ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_LockMax); }
+    inline bool IsLockedMin() const { return IsRangeLocked() || ImHasFlag(Flags, ImPlot3DAxisFlags_LockMin); }
+    inline bool IsLockedMax() const { return IsRangeLocked() || ImHasFlag(Flags, ImPlot3DAxisFlags_LockMax); }
     inline bool IsLocked() const { return IsLockedMin() && IsLockedMax(); }
     inline bool IsInputLockedMin() const { return IsLockedMin() || IsAutoFitting(); }
     inline bool IsInputLockedMax() const { return IsLockedMax() || IsAutoFitting(); }
     inline bool IsInputLocked() const { return IsLocked() || IsAutoFitting(); }
 
     inline bool IsPanLocked(bool increasing) {
-        if (ImPlot3D::ImHasFlag(Flags, ImPlot3DAxisFlags_PanStretch)) {
+        if (ImHasFlag(Flags, ImPlot3DAxisFlags_PanStretch)) {
             return IsInputLocked();
         } else {
             if (IsLockedMin() || IsLockedMax() || IsAutoFitting())
@@ -784,7 +675,7 @@ struct ImPlot3DPlot {
         if (title && ImGui::FindRenderedTextEnd(title, nullptr) != title)
             Title.append(title, title + strlen(title) + 1);
     }
-    inline bool HasTitle() const { return !Title.empty() && !ImPlot3D::ImHasFlag(Flags, ImPlot3DFlags_NoTitle); }
+    inline bool HasTitle() const { return !Title.empty() && !ImHasFlag(Flags, ImPlot3DFlags_NoTitle); }
     inline const char* GetTitle() const { return Title.Buf.Data; }
     inline bool IsRotationLocked() const { return RotationCond == ImPlot3DCond_Always; }
 
@@ -821,10 +712,7 @@ struct ImPlot3DContext {
     ImPlot3DItem* CurrentItem;
     ImPlot3DNextItemData NextItemData;
     ImPlot3DStyle Style;
-    ImVector<ImGuiColorMod> ColorModifiers;
     ImVector<ImGuiStyleMod> StyleModifiers;
-    ImVector<ImPlot3DColormap> ColormapModifiers;
-    ImPlot3DColormapData ColormapData;
 };
 
 //-----------------------------------------------------------------------------
@@ -849,9 +737,6 @@ IMPLOT3D_API void ResetContext(ImPlot3DContext* ctx);      // Reset ImPlot3DCont
 //-----------------------------------------------------------------------------
 
 IMPLOT3D_API bool IsColorAuto(const ImVec4& col);
-IMPLOT3D_API bool IsColorAuto(ImPlot3DCol idx);
-IMPLOT3D_API ImVec4 GetAutoColor(ImPlot3DCol idx);
-IMPLOT3D_API const char* GetStyleColorName(ImPlot3DCol idx);
 
 // Returns white or black text given background color
 static inline ImU32 CalcTextColor(const ImVec4& bg) {
@@ -862,15 +747,8 @@ static inline ImU32 CalcTextColor(ImU32 bg) { return CalcTextColor(ImGui::ColorC
 // Get styling data for next item (call between BeginItem/EndItem)
 IMPLOT3D_API const ImPlot3DNextItemData& GetItemData();
 
-// Returns a color from the Color map given an index >= 0 (modulo will be performed)
-IMPLOT3D_API ImU32 GetColormapColorU32(int idx, ImPlot3DColormap cmap);
-
-// Returns the next unused colormap color and advances the colormap. Can be used to skip colors if desired
+// Returns the next unused color of ImPlot's current colormap and advances this plot's colormap index
 IMPLOT3D_API ImU32 NextColormapColorU32();
-
-// Render a colormap bar
-IMPLOT3D_API void RenderColorBar(const ImU32* colors, int size, ImDrawList& DrawList, const ImRect& bounds, bool vert, bool reversed,
-                                 bool continuous);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Item Utils

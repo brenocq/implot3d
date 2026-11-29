@@ -90,7 +90,7 @@ IMPLOT3D_INLINE void GetLineRenderProps(const ImDrawList3D& draw_list_3d, float&
 #else
     const ImDrawListFlags flags = draw_list_3d._ParentDrawList->Flags;
     const bool aa =
-        ImPlot3D::ImHasFlag(flags, ImDrawListFlags_AntiAliasedLines) && ImPlot3D::ImHasFlag(flags, ImDrawListFlags_AntiAliasedLinesUseTex);
+        ImHasFlag(flags, ImDrawListFlags_AntiAliasedLines) && ImHasFlag(flags, ImDrawListFlags_AntiAliasedLinesUseTex);
     if (aa) {
         ImVec4 tex_uvs = draw_list_3d._SharedData->TexUvLines[(int)(half_weight * 2)];
         tex_uv0 = ImVec2(tex_uvs.x, tex_uvs.y);
@@ -888,7 +888,7 @@ template <class _Getter> struct RendererSurfaceFill : RendererBase {
                 max = ScaleMax;
             }
             for (int i = 0; i < 4; i++) {
-                ImVec4 col = SampleColormap((float)ImClamp(ImRemap01(p_plot[i].z, min, max), 0.0, 1.0));
+                ImVec4 col = ImPlot::SampleColormap((float)ImClamp(ImRemap01(p_plot[i].z, min, max), 0.0, 1.0));
                 col.w *= alpha;
                 cols[i] = ImGui::ColorConvertFloat4ToU32(col);
             }
@@ -1704,7 +1704,7 @@ void PlotText(const char* text, double x, double y, double z, double angle, cons
     ImVec2 p = PlotToPixels(ImPlot3DPoint(x, y, z));
     p.x += pix_offset.x;
     p.y += pix_offset.y;
-    AddTextRotated(GetPlotDrawList(), p, (float)angle, GetStyleColorU32(ImPlot3DCol_InlayText), text);
+    AddTextRotated(GetPlotDrawList(), p, (float)angle, ImPlot::GetStyleColorU32(ImPlotCol_InlayText), text);
 }
 
 void PlotDummy(const char* label_id, const ImPlot3DSpec& spec) {
