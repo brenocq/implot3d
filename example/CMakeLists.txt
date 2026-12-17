@@ -47,7 +47,8 @@ target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 FetchContent_Declare(
     implot
     GIT_REPOSITORY "https://github.com/epezent/implot"
-    GIT_TAG "v1.1"
+    # Pin the shared item and axis helpers until ImPlot v1.2 is released.
+    GIT_TAG "4dbf8a5855cc7bee43b2643715fbfe1fdfb03434"
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(implot)
