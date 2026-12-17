@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **ImPlot3D now requires [ImPlot](https://github.com/epezent/implot) to build.** Always update ImPlot3D and ImPlot together to their latest compatible versions to avoid build errors.
+>
+> Until ImPlot v1.2 is released, use the ImPlot revision pinned in [the example's CMake file](example/CMakeLists.txt).
+
 # ImPlot3D
 
 <div align="center">
