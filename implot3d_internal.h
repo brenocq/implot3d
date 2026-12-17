@@ -12,7 +12,6 @@
 // Table of Contents:
 // [SECTION] Generic Helpers
 // [SECTION] Internal Enumerations
-// [SECTION] Callbacks
 // [SECTION] Structs
 // [SECTION] Context Pointer
 // [SECTION] Context Utils
@@ -20,7 +19,6 @@
 // [SECTION] Item Utils
 // [SECTION] Plot Utils
 // [SECTION] Setup Utils
-// [SECTION] Locator
 
 #pragma once
 
@@ -51,13 +49,6 @@ static inline double ImConstrainInf3D(double val) {
 }
 
 } // namespace ImPlot3D
-
-//------------------------------------------------------------------------------
-// [SECTION] Callbacks
-//------------------------------------------------------------------------------
-
-// Same as ImPlotLocator, without the vertical flag (3D axes have no orientation) and with an ImPlot3DRange
-typedef void (*ImPlot3DLocator)(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Structs
@@ -126,7 +117,7 @@ struct ImPlot3DAxis {
     ImPlotTicker Ticker;
     ImPlotFormatter Formatter;
     void* FormatterData;
-    ImPlot3DLocator Locator;
+    ImPlotLocator Locator;
     bool ShowDefaultTicks;
     // Scale
     ImPlotTransform TransformForward; // Custom axis forward transform
@@ -278,25 +269,24 @@ struct ImPlot3DAxis {
             ScaledRange.Min = TransformForward(Range.Min, TransformData);
             ScaledRange.Max = TransformForward(Range.Max, TransformData);
         } else {
-            ScaledRange.Min = Range.Min;
-            ScaledRange.Max = Range.Max;
+            ScaledRange = Range;
         }
     }
 
     inline double PlotToNDC(double plt) const {
         if (TransformForward != nullptr) {
             double s = TransformForward(plt, TransformData);
-            return (s - ScaledRange.Min) / (ScaledRange.Max - ScaledRange.Min);
+            return (s - ScaledRange.Min) / ScaledRange.Size();
         }
-        return (plt - Range.Min) / (Range.Max - Range.Min);
+        return (plt - Range.Min) / Range.Size();
     }
 
     inline double NDCToPlot(double t) const {
         if (TransformInverse != nullptr) {
-            double s = t * (ScaledRange.Max - ScaledRange.Min) + ScaledRange.Min;
+            double s = t * ScaledRange.Size() + ScaledRange.Min;
             return TransformInverse(s, TransformData);
         }
-        return Range.Min + t * (Range.Max - Range.Min);
+        return Range.Min + t * Range.Size();
     }
 
     inline bool IsRangeLocked() const { return RangeCond == ImPlotCond_Always; }
@@ -536,16 +526,6 @@ IMPLOT3D_API ImPlot3DRay NDCRayToPlotRay(const ImPlot3DRay& ray);
 //-----------------------------------------------------------------------------
 
 IMPLOT3D_API void SetupLock();
-
-//------------------------------------------------------------------------------
-// [SECTION] Locator
-//------------------------------------------------------------------------------
-
-// Transforms and formatters are ImPlot's (ImPlot::TransformForward_Log10, ImPlot::Formatter_Default, ...). The locators below are thin
-// wrappers over ImPlot's tick helpers (ImPlot::AddTicksLinear, ImPlot::Locator_Log10, ImPlot::Locator_SymLog) with ImPlot3D's tick density.
-void Locator_Default(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
-void Locator_Log10(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
-void Locator_SymLog(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data);
 
 } // namespace ImPlot3D
 

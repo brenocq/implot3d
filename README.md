@@ -196,7 +196,7 @@ ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
 - `ImPlot3DScale_XXX` -> `ImPlotScale_XXX` (`Log10` was 1 and is now 2, `SymLog` was 2 and is now 3: use the names)
 - `ImPlot3DFormatter` -> `ImPlotFormatter`, `ImPlot3DTransform` -> `ImPlotTransform`
 - `ImPlotScale_Time` is not supported on 3D axes (it asserts)
-- Internal API: `ImPlot3DTick` / `ImPlot3DTicker` -> `ImPlotTick` / `ImPlotTicker`, the tick and math helpers -> `ImPlot::XXX`, `ImRemap01` -> `ImRemap01Safe`, `ImConstrainInf` -> `ImConstrainInf3D`
+- Internal API: `ImPlot3DLocator` -> `ImPlotLocator` (pass `false` for `vertical`), `ImPlot3DTick` / `ImPlot3DTicker` -> `ImPlotTick` / `ImPlotTicker`, the tick and math helpers -> `ImPlot::XXX`, `ImRemap01` -> `ImRemap01Safe`, `ImConstrainInf` -> `ImConstrainInf3D`
 
 #### Build options
 - `IMPLOT3D_CUSTOM_NUMERIC_TYPES` -> `IMPLOT_CUSTOM_NUMERIC_TYPES` (define it for `implot_items.cpp` and `implot3d_items.cpp` alike)

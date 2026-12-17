@@ -117,7 +117,8 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                      ImPlot3DScale -> ImPlotScale, ImPlot3DScale_Linear/Log10/SymLog -> ImPlotScale_Linear/Log10/SymLog (Log10 was 1 and is now 2,
                      SymLog was 2 and is now 3: rebuild or use the names, never the numbers; ImPlotScale_Time asserts on a 3D axis),
                      ImPlot3DFormatter -> ImPlotFormatter, ImPlot3DTransform -> ImPlotTransform, ImPlot3DTick/ImPlot3DTicker -> ImPlotTick/
-                     ImPlotTicker (internal API). Internal API: ImPlot3DLocator takes an ImPlotTicker and an ImPlotFormatter, ImPlot3D::Formatter_Default,
+                     ImPlotTicker (internal API). ImPlot3DRange now inherits ImPlotRange and keeps Expand().
+                     Internal API: ImPlot3DLocator -> ImPlotLocator (pass false for vertical), ImPlot3D::Formatter_Default,
                      TransformForward_XXX/TransformInverse_XXX, AddTicksCustom, AddTicksLogarithmic, CalcLogarithmicExponents, CalcSymLogPixel and
                      NiceNum -> ImPlot::XXX, IMPLOT3D_LABEL_FORMAT/IMPLOT3D_LABEL_MAX_SIZE -> IMPLOT_LABEL_FORMAT/IMPLOT_LABEL_MAX_SIZE,
                      and the generic helpers ImPlot3D::ImLog10/ImSinh/ImAsinh/ImPosMod/ImNan/ImNanOrInf/ImConstrainNan/ImAlmostEqual/ImAlphaU32/
@@ -1304,12 +1305,7 @@ void RenderPlotBox(ImDrawList* draw_list, const ImPlot3DPlot& plot) {
 // [SECTION] Locator
 //------------------------------------------------------------------------------
 
-// The tick helpers (AddTicksLinear, Locator_Log10, Locator_SymLog, AddTicksCustom) are ImPlot's. These locators only choose the tick
-// density of 3D axes and convert the range.
-
-static inline ImPlotRange ToImPlotRange(const ImPlot3DRange& range) { return ImPlotRange(range.Min, range.Max); }
-
-// Linear locator with the tick density of 3D axes, as an ImPlotLocator (it is also the linear part of the SymLog locator)
+// The linear part of both linear and SymLog axes uses 3D tick spacing.
 static void Locator_Linear(ImPlotTicker& ticker, const ImPlotRange& range, float pixels, bool /*vertical*/, ImPlotFormatter formatter,
                            void* formatter_data) {
     if (range.Min == range.Max)
@@ -1330,16 +1326,9 @@ static void Locator_Linear(ImPlotTicker& ticker, const ImPlotRange& range, float
     }
 }
 
-void Locator_Default(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
-    Locator_Linear(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data);
-}
-
-void Locator_Log10(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
-    ImPlot::Locator_Log10(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data);
-}
-
-void Locator_SymLog(ImPlotTicker& ticker, const ImPlot3DRange& range, float pixels, ImPlotFormatter formatter, void* formatter_data) {
-    ImPlot::Locator_SymLog(ticker, ToImPlotRange(range), pixels, false, formatter, formatter_data, Locator_Linear);
+static void Locator_SymLog(ImPlotTicker& ticker, const ImPlotRange& range, float pixels, bool vertical, ImPlotFormatter formatter,
+                           void* formatter_data) {
+    ImPlot::Locator_SymLog(ticker, range, pixels, vertical, formatter, formatter_data, Locator_Linear);
 }
 
 //------------------------------------------------------------------------------
@@ -1781,7 +1770,7 @@ void SetupAxisScale(ImAxis3D idx, ImPlotScale scale) {
             axis.TransformForward = ImPlot::TransformForward_Log10;
             axis.TransformInverse = ImPlot::TransformInverse_Log10;
             axis.TransformData = nullptr;
-            axis.Locator = Locator_Log10;
+            axis.Locator = ImPlot::Locator_Log10;
             axis.ConstraintRange = ImPlot3DRange(FLT_MIN, INFINITY);
             break;
         case ImPlotScale_SymLog:
@@ -2651,7 +2640,7 @@ void SetupLock() {
 
         // Set locator
         if (axis.Locator == nullptr)
-            axis.Locator = Locator_Default;
+            axis.Locator = Locator_Linear;
     }
 
     // Draw frame background
@@ -2704,7 +2693,8 @@ void SetupLock() {
         ImPlot3DAxis& axis = plot.Axes[i];
         if (axis.ShowDefaultTicks) {
             float pixels = float(plot.GetViewScale() * axis.NDCScale);
-            axis.Locator(axis.Ticker, axis.Range, pixels, axis.Formatter, axis.FormatterData);
+            // A 3D axis can rotate freely, so use horizontal label spacing for all three axes.
+            axis.Locator(axis.Ticker, axis.Range, pixels, false, axis.Formatter, axis.FormatterData);
         }
     }
 
@@ -3059,8 +3049,6 @@ void ImPlot3DRange::Expand(double value) {
     Min = ImMin(Min, value);
     Max = ImMax(Max, value);
 }
-
-bool ImPlot3DRange::Contains(double value) const { return value >= Min && value <= Max; }
 
 //-----------------------------------------------------------------------------
 // [SECTION] ImPlot3DQuat
@@ -3522,10 +3510,8 @@ bool ImPlot3DAxis::IsAutoFitting() const { return ImHasFlag(Flags, ImPlot3DAxisF
 void ImPlot3DAxis::ExtendFit(double value) {
     // Only extend fit with values that are within the constraint range
     // This is critical for log scale where negative/zero values should be ignored
-    if (!ImNanOrInf(value) && value >= ConstraintRange.Min && value <= ConstraintRange.Max) {
-        FitExtents.Min = ImMin(FitExtents.Min, value);
-        FitExtents.Max = ImMax(FitExtents.Max, value);
-    }
+    if (!ImNanOrInf(value) && ConstraintRange.Contains(value))
+        FitExtents.Expand(value);
 }
 
 void ImPlot3DAxis::ApplyFit() {

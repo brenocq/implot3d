@@ -639,17 +639,10 @@ struct ImPlot3DBox {
 // [SECTION] ImPlot3DRange
 //-----------------------------------------------------------------------------
 
-// ImPlot3DRange: Represents a 1D range with min and max values
-struct ImPlot3DRange {
-    double Min; // Minimum value
-    double Max; // Maximum value
-
-    constexpr ImPlot3DRange() : Min(0.0), Max(0.0) {}
-    constexpr ImPlot3DRange(double min, double max) : Min(min), Max(max) {}
-
-    IMPLOT3D_API void Expand(double value);         // Expand range to include value
-    IMPLOT3D_API bool Contains(double value) const; // Check if value is within range
-    double Size() const { return Max - Min; }       // Get range size
+// An ImPlot range that can grow to include a new value during fitting.
+struct ImPlot3DRange : ImPlotRange {
+    using ImPlotRange::ImPlotRange;
+    IMPLOT3D_API void Expand(double value);
 };
 
 //-----------------------------------------------------------------------------
