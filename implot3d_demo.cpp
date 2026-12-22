@@ -1467,6 +1467,103 @@ void DemoMousePicking() {
     }
 }
 
+void DemoGizmo() {
+    IMGUI_DEMO_MARKER("Tools/Transform Gizmo");
+    static float position[3] = {0, 0, 0};
+    const ImPlot3DQuat initial(IM_PI / 6.0, ImPlot3DPoint(0, 0, 1));
+    static float rotation[4] = {0, 0, (float)initial.z, (float)initial.w};
+    static float scale[3] = {0.3f, 0.3f, 0.3f};
+    const ImPlot3DGizmoFlags both = ImPlot3DGizmoFlags_Translate | ImPlot3DGizmoFlags_Rotate | ImPlot3DGizmoFlags_Scale;
+    static int mode = both;
+    static bool local = false;
+
+    ImGui::RadioButton("Both", &mode, both);
+    ImGui::SameLine();
+    ImGui::RadioButton("Translate", &mode, ImPlot3DGizmoFlags_Translate);
+    ImGui::SameLine();
+    ImGui::RadioButton("Rotate", &mode, ImPlot3DGizmoFlags_Rotate);
+    ImGui::SameLine();
+    ImGui::RadioButton("Scale", &mode, ImPlot3DGizmoFlags_Scale);
+    ImGui::SameLine();
+    if (mode != ImPlot3DGizmoFlags_Scale) {
+        ImGui::Checkbox("Local axes", &local);
+        ImGui::SameLine();
+    }
+    if (ImGui::Button("Reset")) {
+        position[0] = position[1] = position[2] = 0.0f;
+        rotation[0] = rotation[1] = 0.0f;
+        rotation[2] = (float)initial.z;
+        rotation[3] = (float)initial.w;
+        scale[0] = scale[1] = scale[2] = 0.3f;
+        mode = both;
+        local = false;
+    }
+    if (mode == ImPlot3DGizmoFlags_Scale) {
+        ImGui::TextWrapped("Drag a colored square along a local axis. Drag the center square right to enlarge or left to shrink.");
+        ImGui::DragFloat3("Scale factors", scale, 0.01f, 0.001f, 100.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+    } else {
+        ImGui::TextWrapped("Drag an arrow to move or a ring to rotate. Right-drag to change the view.");
+        ImGui::DragFloat3("Position", position, 0.01f);
+    }
+
+    // Adjust the heading of the cube's X axis without discarding its tilt.
+    const ImPlot3DQuat current(rotation[0], rotation[1], rotation[2], rotation[3]);
+    const ImPlot3DPoint forward = current * ImPlot3DPoint(1, 0, 0);
+    const double heading = atan2(forward.y, forward.x);
+    float degrees = (float)(heading * 180.0 / IM_PI);
+    ImGui::BeginDisabled(forward.x * forward.x + forward.y * forward.y < 1e-10);
+    if (ImGui::SliderFloat("Cube angle (Z)", &degrees, -180.0f, 180.0f, "%.0f deg")) {
+        const ImPlot3DQuat delta(degrees * IM_PI / 180.0 - heading, ImPlot3DPoint(0, 0, 1));
+        const ImPlot3DQuat adjusted = (delta * current).Normalized();
+        rotation[0] = (float)adjusted.x;
+        rotation[1] = (float)adjusted.y;
+        rotation[2] = (float)adjusted.z;
+        rotation[3] = (float)adjusted.w;
+    }
+    ImGui::EndDisabled();
+
+    // Apply presets only on the click frame so right-dragging can return to 3D.
+    ImGui::TextUnformatted("View");
+    ImGui::SameLine();
+    const bool view_3d = ImGui::Button("3D");
+    ImGui::SameLine();
+    const bool view_xy = ImGui::Button("XY");
+    ImGui::SameLine();
+    const bool view_xz = ImGui::Button("XZ");
+    ImGui::SameLine();
+    const bool view_yz = ImGui::Button("YZ");
+
+    if (ImPlot3D::BeginPlot("##Gizmo", ImVec2(-1, 0), ImPlot3DFlags_NoLegend)) {
+        ImPlot3D::SetupAxesLimits(-2, 2, -2, 2, -2, 2);
+        if (view_xy)
+            ImPlot3D::SetupBoxRotation(90, 0, false, ImPlot3DCond_Always);
+        else if (view_xz)
+            ImPlot3D::SetupBoxRotation(0, 0, false, ImPlot3DCond_Always);
+        else if (view_yz)
+            ImPlot3D::SetupBoxRotation(0, -90, false, ImPlot3DCond_Always);
+        else
+            ImPlot3D::SetupBoxRotation(30, 45, false, view_3d ? ImPlot3DCond_Always : ImPlot3DCond_Once);
+
+        const ImPlot3DGizmoFlags space = local ? ImPlot3DGizmoFlags_Local : ImPlot3DGizmoFlags_World;
+        ImPlot3D::PlotGizmo("Cube Gizmo", position, rotation, scale, mode | space);
+        const ImPlot3DQuat orientation(rotation[0], rotation[1], rotation[2], rotation[3]);
+
+        // Scale the original vertices in local space, then rotate and translate.
+        const ImPlot3DPoint offset(position[0], position[1], position[2]);
+        const ImPlot3DPoint size(scale[0], scale[1], scale[2]);
+        ImPlot3DPoint vertices[CUBE_VTX_COUNT];
+        for (int i = 0; i < CUBE_VTX_COUNT; ++i)
+            vertices[i] = offset + orientation * (cube_vtx[i] * size);
+
+        ImPlot3DSpec spec;
+        spec.Stride = (int)sizeof(ImPlot3DPoint);
+        spec.FillColor = ImVec4(0.45f, 0.75f, 1.0f, 0.18f);
+        spec.LineColor = ImVec4(0.55f, 0.8f, 1.0f, 0.55f);
+        ImPlot3D::PlotMesh("Cube", &vertices[0].x, &vertices[0].y, &vertices[0].z, cube_idx, CUBE_VTX_COUNT, CUBE_IDX_COUNT, spec);
+        ImPlot3D::EndPlot();
+    }
+}
+
 //-----------------------------------------------------------------------------
 // [SECTION] Custom
 //-----------------------------------------------------------------------------
@@ -1909,6 +2006,7 @@ void ShowAllDemos() {
         }
         if (ImGui::BeginTabItem("Tools")) {
             DemoHeader("Mouse Picking", DemoMousePicking);
+            DemoHeader("Transform Gizmo", DemoGizmo);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Custom")) {

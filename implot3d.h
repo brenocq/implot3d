@@ -90,6 +90,7 @@ typedef int ImPlot3DImageFlags;    // -> ImPlot3DImageFlags_    // Flags: Image 
 typedef int ImPlot3DDummyFlags;    // -> ImPlot3DDummyFlags_    // Flags: Dummy flags
 typedef int ImPlot3DLegendFlags;   // -> ImPlot3DLegendFlags_   // Flags: Legend flags
 typedef int ImPlot3DAxisFlags;     // -> ImPlot3DAxisFlags_     // Flags: Axis flags
+typedef int ImPlot3DGizmoFlags;    // -> ImPlot3DGizmoFlags_    // Flags: Gizmo flags
 
 // Fallback for ImGui versions before v1.92: define ImTextureRef as ImTextureID
 // You can `#define IMPLOT3D_NO_IMTEXTUREREF` to avoid this fallback
@@ -312,6 +313,16 @@ enum ImPlot3DAxisFlags_ {
     ImPlot3DAxisFlags_PanStretch = 1 << 8,   // Panning in a locked or constrained state will cause the axis to stretch if possible
     ImPlot3DAxisFlags_Lock = ImPlot3DAxisFlags_LockMin | ImPlot3DAxisFlags_LockMax,
     ImPlot3DAxisFlags_NoDecorations = ImPlot3DAxisFlags_NoLabel | ImPlot3DAxisFlags_NoGridLines | ImPlot3DAxisFlags_NoTickLabels,
+};
+
+// Flags for gizmos
+enum ImPlot3DGizmoFlags_ {
+    ImPlot3DGizmoFlags_None = 0,           // Default
+    ImPlot3DGizmoFlags_Translate = 1 << 0, // Enable translation gizmo
+    ImPlot3DGizmoFlags_Rotate = 1 << 1,    // Enable rotation gizmo
+    ImPlot3DGizmoFlags_Scale = 1 << 2,     // Enable scale gizmo
+    ImPlot3DGizmoFlags_Local = 1 << 3,     // Use local space for gizmo transformations
+    ImPlot3DGizmoFlags_World = 1 << 4,     // Use world space for gizmo transformations
 };
 
 // Axis indices
@@ -690,6 +701,11 @@ IMPLOT3D_API void PlotText(const char* text, double x, double y, double z, doubl
 // Plots a dummy item (can be used to modify legend entry appearance when called after plotting an item, or add a dummy legend entry)
 IMPLOT3D_API void PlotDummy(const char* label_id, const ImPlot3DSpec& spec = ImPlot3DSpec());
 
+// Drag arrows to translate (default), rings to rotate, or squares to scale. Returns true when the transform changes.
+// translation is [x,y,z]. Rotate and Local require a unit quaternion [x,y,z,w].
+// Scale edits local [x,y,z] factors. Drag the center square horizontally to scale uniformly.
+// In a planar view only the two in-plane components translate/scale, and rotation is about the plane normal.
+IMPLOT3D_API bool PlotGizmo(const char* label_id, float* translation, float* rotation, float* scale, ImPlot3DGizmoFlags flags = 0);
 //-----------------------------------------------------------------------------
 // [SECTION] Plot Utils
 //-----------------------------------------------------------------------------

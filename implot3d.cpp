@@ -1228,6 +1228,13 @@ void ComputeActiveFaces(bool* active_faces, const ImPlot3DQuat& rotation, const 
         *plane_2d = -1;
 }
 
+ImPlane3D GetViewPlane(const ImPlot3DPlot& plot) {
+    bool active_faces[3];
+    ImPlane3D plane_2d;
+    ComputeActiveFaces(active_faces, plot.Rotation, plot.Axes, &plane_2d);
+    return plane_2d;
+}
+
 // Function to compute the box corners in plot space
 void ComputeBoxCorners(ImPlot3DPoint* corners, const ImPlot3DPoint& range_min, const ImPlot3DPoint& range_max) {
     corners[0] = ImPlot3DPoint(range_min.x, range_min.y, range_min.z); // 0
@@ -1828,6 +1835,8 @@ void EndPlot() {
 
     // Move triangles from 3D draw list to ImGui draw list
     plot.DrawList.SortedMoveToImGuiDrawList();
+    if (plot.GizmoLayers._Count > 1)
+        plot.GizmoLayers.Merge(ImGui::GetWindowDrawList());
 
     // Handle data fitting
     if (plot.FitThisFrame) {
@@ -2380,6 +2389,12 @@ ImPlot3DRay NDCRayToPlotRay(const ImPlot3DRay& ray) {
 static const float MOUSE_CURSOR_DRAG_THRESHOLD = 5.0f;
 
 void HandleInput(ImPlot3DPlot& plot) {
+    // Release the axis on mouse-up, loss of input or a gap in widget submission.
+    ImPlot3DGizmoDrag& drag = plot.GizmoDrag;
+    if (drag.ID != 0 && (drag.LastFrame != ImGui::GetFrameCount() - 1 || ImHasFlag(plot.Flags, ImPlot3DFlags_NoInputs) ||
+                         ImGui::IsMouseClicked(ImGuiMouseButton_Left) || !ImGui::IsMouseDown(ImGuiMouseButton_Left)))
+        drag = ImPlot3DGizmoDrag();
+
     if (ImHasFlag(plot.Flags, ImPlot3DFlags_NoInputs))
         return;
 
@@ -2402,9 +2417,9 @@ void HandleInput(ImPlot3DPlot& plot) {
     const ImVec2 rot_drag = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
     const bool rotating = ImLengthSqr(rot_drag) > MOUSE_CURSOR_DRAG_THRESHOLD;
     const bool axis_equal = ImHasFlag(plot.Flags, ImPlot3DFlags_Equal);
-    const bool allow_rotate = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoRotate);
-    const bool allow_pan = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoPan);
-    const bool allow_zoom = !ImHasFlag(plot.Flags, ImPlot3DFlags_NoZoom);
+    const bool allow_rotate = drag.ID == 0 && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoRotate);
+    const bool allow_pan = drag.ID == 0 && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoPan);
+    const bool allow_zoom = drag.ID == 0 && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoZoom);
 
     // HOVERING STATE -------------------------------------------------------------------
 
@@ -2527,8 +2542,8 @@ void HandleInput(ImPlot3DPlot& plot) {
 
     // TRANSLATION -------------------------------------------------------------------
 
-    // Handle translation with right mouse button
-    if (plot.Held && ImGui::IsMouseDown(ImGuiMouseButton_Left) && allow_pan) {
+    // MouseDelta on the press frame precedes the click. Give gizmos that frame to claim the drag.
+    if (plot.Held && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Left) && allow_pan) {
         ImVec2 delta(IO.MouseDelta.x, IO.MouseDelta.y);
 
         if (plot.Axes[0].Hovered && plot.Axes[1].Hovered && plot.Axes[2].Hovered) {

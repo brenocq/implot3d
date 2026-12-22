@@ -65,6 +65,7 @@ set(IMPLOT3D_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 set(IMPLOT3D_SOURCE
     ${IMPLOT3D_SOURCE_DIR}/implot3d.cpp
     ${IMPLOT3D_SOURCE_DIR}/implot3d_demo.cpp
+    ${IMPLOT3D_SOURCE_DIR}/implot3d_gizmo.cpp
     ${IMPLOT3D_SOURCE_DIR}/implot3d_items.cpp
     ${IMPLOT3D_SOURCE_DIR}/implot3d_meshes.cpp
 )
