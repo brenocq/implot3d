@@ -153,9 +153,21 @@ ImPlot::DestroyContext();
 ImGui::DestroyContext();
 ```
 
+#### Testing paired changes
+
+The example uses the published ImPlot revision pinned in `example/CMakeLists.txt`. That revision assumes an active 2D plot in `ImPlot::IsLegendEntryHovered` and `ImPlot::BeginLegendPopup`. Avoid those two calls in 3D plots with this pin. To test the corresponding ImPlot fix locally, use a separate build directory and an absolute path to the paired checkout.
+
+```sh
+cmake -S example -B build-paired -DFETCHCONTENT_SOURCE_DIR_IMPLOT=/absolute/path/to/implot
+cmake --build build-paired
+```
+
+Publish the ImPlot fix first, then update the example pin to that public revision and verify both legend calls before releasing ImPlot3D.
+
 #### Colors and colormaps
 - `ImPlot3DCol_XXX` -> `ImPlotCol_XXX`, `ImPlot3DColormap_XXX` -> `ImPlotColormap_XXX`
-- `ImPlot3D::PushStyleColor` / `PopStyleColor` / `GetStyleColorVec4` / `GetStyleColorU32` -> `ImPlot::XXX`
+- `ImPlot3D::PushStyleColor` / `PopStyleColor` -> `ImPlot::XXX`
+- To resolve automatic colors, use `ImPlot3D::GetStyleColorVec4(ImPlotCol_PlotBg)` or `ImPlot3D::GetStyleColorU32(ImPlotCol_PlotBg)` from `implot3d.h`.
 - `ImPlot3D::StyleColorsAuto/Dark/Light/Classic` and `ShowStyleSelector` -> `ImPlot::XXX`
 - `ImPlot3D::AddColormap` / `PushColormap` / `PopColormap` / `GetColormap*` / `SampleColormap` / `ShowColormapSelector` -> `ImPlot::XXX`
 - `ImPlot3DStyle::Colors` / `GetColor` / `SetColor` -> `ImPlot::GetStyle().Colors`; `ImPlot3DStyle::Colormap` -> `ImPlot::GetStyle().Colormap`
@@ -167,6 +179,13 @@ ImPlot3D::PushStyleColor(ImPlot3DCol_PlotBg, ImVec4(0, 0, 0, 1));
 // After
 ImPlot::PushColormap(ImPlotColormap_Viridis);
 ImPlot::PushStyleColor(ImPlotCol_PlotBg, ImVec4(0, 0, 0, 1));
+```
+
+ImPlot's selector refreshes 2D items. To refresh cached 3D colors too, call the public `ImPlot3D::BustItemCache()` outside plots when the selection changes. This resets item visibility and automatic colors in all 2D and 3D plots.
+
+```cpp
+if (ImPlot::ShowColormapSelector("Palette"))
+    ImPlot3D::BustItemCache();
 ```
 
 #### Items and spec

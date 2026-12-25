@@ -492,9 +492,6 @@ IMPLOT3D_API bool BeginItem(const char* label_id, const ImPlotSpec& spec = ImPlo
                             ImPlotMarker item_mkr = ImPlotMarker_Invalid);
 IMPLOT3D_API void EndItem();
 
-// Busts the item cache of every 3D plot and, through ImPlot::BustItemCache, of every 2D plot
-IMPLOT3D_API void BustItemCache();
-
 // TODO move to another place
 IMPLOT3D_API void AddTextRotated(ImDrawList* draw_list, ImVec2 pos, float angle, ImU32 col, const char* text_begin, const char* text_end = nullptr);
 

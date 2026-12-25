@@ -82,10 +82,13 @@ implot3d files. You can read releases logs https://github.com/brenocq/implot3d/r
                          // After
                          ImPlot3D::PlotLine("Line", xs, ys, zs, count, {ImPlotProp_LineWeight, 2.0f, ImPlotProp_Marker, ImPlotMarker_Square});
                          ```
-- 2026/11/29 (0.6) - Colormaps and style colors are now shared with ImPlot. The ImPlot3D versions were removed: use ImPlot's.
+- 2026/11/29 (0.6) - Colormaps and style colors are now shared with ImPlot.
+                     ImPlot3D::GetStyleColorVec4/GetStyleColorU32 take ImPlotCol and resolve automatic colors.
+                     ImPlot3D::BustItemCache is now public. Call it outside plots when ImPlot::ShowColormapSelector returns true
+                     to refresh cached 3D colors. This also resets item visibility in 2D and 3D plots.
                      ImPlot3DColormap_XXX -> ImPlotColormap_XXX, ImPlot3D::AddColormap/GetColormapCount/GetColormapName/GetColormapIndex/
                      PushColormap/PopColormap/GetColormapSize/GetColormapColor/SampleColormap/ShowColormapSelector -> ImPlot::XXX,
-                     ImPlot3DCol_XXX -> ImPlotCol_XXX, ImPlot3D::PushStyleColor/PopStyleColor/GetStyleColorVec4/GetStyleColorU32/
+                     ImPlot3DCol_XXX -> ImPlotCol_XXX, ImPlot3D::PushStyleColor/PopStyleColor/
                      StyleColorsAuto/Dark/Light/Classic/ShowStyleSelector -> ImPlot::XXX, ImPlot3DStyle::Colors/GetColor/SetColor
                      -> ImPlot::GetStyle().Colors, ImPlot3DStyle::Colormap -> ImPlot::GetStyle().Colormap.
                          ```cpp
@@ -1624,9 +1627,10 @@ void EndPlot() {
     // Render legend (ImPlot's, laid out inside the plot area or, with ImPlotLegendFlags_Outside, in the frame)
     if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0) {
         const ImPlotStyle& ip_style = ImPlot::GetStyle();
-        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.LegendOuterRect, ip_style.LegendPadding, ip_style.PlotPadding,
-                                                           ip_style.LegendInnerPadding, ip_style.LegendSpacing, ImPlot::GetStyleColorU32(ImPlotCol_LegendBg),
-                                                           ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder), *ImGui::GetWindowDrawList());
+        const bool legend_contextable =
+            ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.LegendOuterRect, ip_style.LegendPadding, ip_style.PlotPadding,
+                               ip_style.LegendInnerPadding, ip_style.LegendSpacing, ImPlot::GetStyleColorU32(ImPlotCol_LegendBg),
+                               ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder), *ImGui::GetWindowDrawList());
         // Open the legend context menu (the plot's own menu does not open when the legend is hovered, see HandleInput)
         if (plot.OpenContextThisFrame && legend_contextable && !ImHasFlag(plot.Flags, ImPlot3DFlags_NoMenus))
             ImGui::OpenPopup("##LegendContext");
@@ -2799,6 +2803,10 @@ static const ImPlot3DStyleVarInfo* GetPlotStyleVarInfo(ImPlot3DStyleVar idx) {
 
 ImPlot3DStyle& GetStyle() { return GImPlot3D->Style; }
 void SetStyle(const ImPlot3DStyle& style) { GImPlot3D->Style = style; }
+
+ImVec4 GetStyleColorVec4(ImPlotCol idx) { return ImPlot::GetStyleColorVec4(idx); }
+
+ImU32 GetStyleColorU32(ImPlotCol idx) { return ImPlot::GetStyleColorU32(idx); }
 
 void PushStyleVar(ImPlot3DStyleVar idx, float val) {
     ImPlot3DContext& gp = *GImPlot3D;

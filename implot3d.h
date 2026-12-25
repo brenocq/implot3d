@@ -473,6 +473,14 @@ IMPLOT3D_API ImDrawList* GetPlotDrawList();
 IMPLOT3D_API ImPlot3DStyle& GetStyle();
 IMPLOT3D_API void SetStyle(const ImPlot3DStyle& style);
 
+// Read a shared ImPlot style color, resolving automatic colors.
+IMPLOT3D_API ImVec4 GetStyleColorVec4(ImPlotCol idx);
+IMPLOT3D_API ImU32 GetStyleColorU32(ImPlotCol idx);
+
+// Reset cached items (including colors and visibility) in all 3D and 2D plots.
+// Call outside plots after ImPlot::ShowColormapSelector returns true.
+IMPLOT3D_API void BustItemCache();
+
 // Temporarily modify a style variable of float type. Don't forget to call PopStyleVar!
 IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, float val);
 // Temporarily modify a style variable of int type. Don't forget to call PopStyleVar!

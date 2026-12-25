@@ -1,10 +1,16 @@
 // Headless regressions for the plot state shared with ImPlot.
-#include "verify_common.h"
 #include "implot3d_internal.h"
+#include "verify_common.h"
 #include <stdio.h>
 #include <stdlib.h>
 
-#define CHECK(expr) do { if (!(expr)) { fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); } } while (0)
+#define CHECK(expr)                                                                                                                                  \
+    do {                                                                                                                                             \
+        if (!(expr)) {                                                                                                                               \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #expr);                                                                                       \
+            exit(1);                                                                                                                                 \
+        }                                                                                                                                            \
+    } while (0)
 
 static void BeginFrame() {
     ImGui::NewFrame();
