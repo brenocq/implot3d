@@ -113,7 +113,7 @@ This demo is also [available online](https://traineq.org/implot_demo/src/implot_
 ## ⚙️ Integration
 To integrate ImPlot3D into your application, follow these steps:
 
-1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. Until ImPlot v1.2 is released, use the [ImPlot revision pinned by the example](https://github.com/epezent/implot/tree/4dbf8a5855cc7bee43b2643715fbfe1fdfb03434). ImPlot3D uses `implot_internal.h` and `implot_items_internal.h` from that revision.
+1. Ensure you have a working Dear ImGui environment and add [ImPlot](https://github.com/epezent/implot) to your project. Until ImPlot v1.2 is released, use the [ImPlot revision pinned by the example](https://github.com/epezent/implot/tree/bfd1be9a54c6fc9e7250f6e1e160a4e6698df9aa). ImPlot3D uses `implot_internal.h` and `implot_items_internal.h` from that revision.
 2. Add the following source files to your project (next to ImPlot's `implot.cpp` and `implot_items.cpp`): `implot3d.h`, `implot3d.cpp`, `implot3d_internal.h`, `implot3d_items.cpp`. Optionally, include `implot3d_demo.cpp` for examples and `implot3d_meshes.cpp` to support pre-loaded meshes. Alternatively, you can get ImPlot3D using [vcpkg](https://vcpkg.link/ports/implot3d).
 3. Create and destroy the contexts in this order: ImGui, ImPlot, then ImPlot3D (destroy them in reverse). ImPlot3D requires the ImPlot context to exist, so ImPlot's is created first and destroyed last:
   ```cpp
@@ -152,19 +152,6 @@ ImPlot3D::DestroyContext();
 ImPlot::DestroyContext();
 ImGui::DestroyContext();
 ```
-
-#### Testing paired changes
-
-The example uses the published ImPlot revision pinned in `example/CMakeLists.txt`. That revision assumes an active 2D plot in `ImPlot::IsLegendEntryHovered` and `ImPlot::BeginLegendPopup`. Avoid those two calls in 3D plots with this pin. To test the corresponding ImPlot fix locally, use a separate build directory and an absolute path to the paired checkout.
-
-```sh
-cmake -S example -B build-paired -DFETCHCONTENT_SOURCE_DIR_IMPLOT=/absolute/path/to/implot \
-    -DIMPLOT3D_BUILD_VERIFY_TOOLS=ON -DIMPLOT3D_VERIFY_PAIRED_LEGEND=ON
-cmake --build build-paired --target verify_plots
-./build-paired/verify_plots
-```
-
-The optional test moves the mouse over a 3D legend entry and right-clicks to open its popup. Publish the ImPlot fix first, then update the example pin. Before releasing ImPlot3D, remove the temporary CMake option and the `IMPLOT3D_VERIFY_PAIRED_LEGEND` guards in `.github/verify_plots.cpp` so the interaction runs in every Linux CI build.
 
 #### Colors and colormaps
 - `ImPlot3DCol_XXX` -> `ImPlotCol_XXX`, `ImPlot3DColormap_XXX` -> `ImPlotColormap_XXX`
@@ -239,7 +226,7 @@ ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
 - Auto colors: `LegendBorder` follows `PlotBorder`, `LegendText` follows `InlayText` and `AxisGrid` follows `AxisText`, when those are customized.
 
 ## ⚠️ Extremely Important Note
-Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high-density 3D visualizations such as complex surfaces or meshes. This can lead to assertion failures, data truncation, or visual glitches. To avoid these problems, it's recommended to:
+By default, Dear ImGui uses 16-bit indices, so anything beyond 65,535 vertices may not be rendered. If parts of a plot or whole plots are missing, try one of these options:
 
 - Option 1: Enable 32-bit indices by uncommenting `#define ImDrawIdx unsigned int` in your ImGui `imconfig.h` file.
 - Option 2: Ensure your renderer supports the `ImGuiBackendFlags_RendererHasVtxOffset` flag. Many official ImGui backends already support this functionality.

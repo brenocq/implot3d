@@ -48,7 +48,7 @@ FetchContent_Declare(
     implot
     GIT_REPOSITORY "https://github.com/epezent/implot"
     # Pin the shared item and axis helpers until ImPlot v1.2 is released.
-    GIT_TAG "4dbf8a5855cc7bee43b2643715fbfe1fdfb03434"
+    GIT_TAG "bfd1be9a54c6fc9e7250f6e1e160a4e6698df9aa"
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(implot)
@@ -102,13 +102,6 @@ if(IMPLOT3D_BUILD_VERIFY_TOOLS)
     target_link_libraries(digest_implot3d PRIVATE implot3d)
     add_executable(verify_plots ../.github/verify_plots.cpp)
     target_link_libraries(verify_plots PRIVATE implot3d)
-    option(IMPLOT3D_VERIFY_PAIRED_LEGEND "Exercise legend helpers with a patched ImPlot checkout" OFF)
-    if(IMPLOT3D_VERIFY_PAIRED_LEGEND)
-        if(NOT FETCHCONTENT_SOURCE_DIR_IMPLOT)
-            message(FATAL_ERROR "Set FETCHCONTENT_SOURCE_DIR_IMPLOT to a checkout with the 3D legend fix")
-        endif()
-        target_compile_definitions(verify_plots PRIVATE IMPLOT3D_VERIFY_PAIRED_LEGEND)
-    endif()
     add_executable(verify_colors ../.github/verify_colors.cpp)
     target_link_libraries(verify_colors PRIVATE implot3d)
 endif()

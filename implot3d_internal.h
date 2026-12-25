@@ -29,6 +29,7 @@
 #ifndef IMGUI_DISABLE
 #include "imgui_internal.h"
 #include "implot_internal.h" // ImPlot context: colormaps and style colors are shared with ImPlot
+#include <limits.h>
 
 //-----------------------------------------------------------------------------
 // [SECTION] Generic Helpers
@@ -61,12 +62,12 @@ struct ImDrawList3D {
         unsigned int VtxIdx;
     };
 
-    ImVector<ImDrawIdx> IdxBuffer;  // Index buffer
+    ImVector<ImU32> IdxBuffer;      // Narrow to ImDrawIdx only when submitting depth-sorted triangles to ImGui
     ImVector<ImDrawVert> VtxBuffer; // Vertex buffer
     ImVector<double> ZBuffer;       // Z buffer. Depth value for each triangle
     unsigned int _VtxCurrentIdx;    // [Internal] current vertex index
     ImDrawVert* _VtxWritePtr; // [Internal] point within VtxBuffer.Data after each add command (to avoid using the ImVector<> operators too much)
-    ImDrawIdx* _IdxWritePtr;  // [Internal] point within IdxBuffer.Data after each add command (to avoid using the ImVector<> operators too much)
+    ImU32* _IdxWritePtr;      // [Internal] point within IdxBuffer.Data after each add command (to avoid using the ImVector<> operators too much)
     double* _ZWritePtr;       // [Internal] point within ZBuffer.Data after each add command (to avoid using the ImVector<> operators too much)
     ImVector<ImTextureBufferItem> _TextureBuffer; // [Internal] buffer for SetTexture/ResetTexture
     ImDrawListSharedData* _SharedData;            // [Internal] shared draw list data
@@ -84,7 +85,7 @@ struct ImDrawList3D {
     void SetTexture(ImTextureRef tex_ref);
     void ResetTexture();
 
-    void SortedMoveToImGuiDrawList();
+    void SortedMoveToImGuiDrawList(int overlay_idx_count = 0);
 
     void ResetBuffers() {
         IdxBuffer.clear();
@@ -98,7 +99,10 @@ struct ImDrawList3D {
         ResetTexture();
     }
 
-    constexpr static unsigned int MaxIdx() { return sizeof(ImDrawIdx) == 2 ? 65535 : 4294967295; }
+    // ImVector sizes are signed. Check both products against the remaining space before multiplying.
+    static bool CanReserve(int idx_size, int vtx_size, unsigned int prims, unsigned int idx_per_prim, unsigned int vtx_per_prim) {
+        return prims == 0 || (idx_per_prim <= (INT_MAX - idx_size) / prims && vtx_per_prim <= (INT_MAX - vtx_size) / prims);
+    }
 };
 
 // Holds axis information

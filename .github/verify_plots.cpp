@@ -230,8 +230,6 @@ static void CheckZoom() {
     ImPlot::GetInputMap().ZoomRate = old_rate;
 }
 
-#ifdef IMPLOT3D_VERIFY_PAIRED_LEGEND
-// The published pin still assumes an active 2D plot in both legend helpers.
 static void CheckLegendInteraction() {
     ImGuiIO& io = ImGui::GetIO();
     bool popup_opened = false;
@@ -239,7 +237,7 @@ static void CheckLegendInteraction() {
         if (frame == 5 || frame == 7)
             io.AddMouseButtonEvent(ImGuiMouseButton_Right, frame == 5);
         BeginFrame();
-        CHECK(ImPlot3D::BeginPlot("paired", ImVec2(500, 400)));
+        CHECK(ImPlot3D::BeginPlot("legend interaction", ImVec2(500, 400)));
         ImPlot3DPlot* plot = ImPlot3D::GetCurrentPlot();
         ImPlot3D::PlotDummy("entry");
         const bool hovered = ImPlot::IsLegendEntryHovered("entry");
@@ -258,7 +256,6 @@ static void CheckLegendInteraction() {
     }
     CHECK(popup_opened);
 }
-#endif
 
 int main() {
     VerifyCreateContexts(900, 800);
@@ -271,9 +268,7 @@ int main() {
     CheckLegendMenu();
     CheckPopup();
     VerifyDestroyContexts();
-#ifdef IMPLOT3D_VERIFY_PAIRED_LEGEND
     VerifyCreateContexts(900, 800);
     CheckLegendInteraction();
     VerifyDestroyContexts();
-#endif
 }
