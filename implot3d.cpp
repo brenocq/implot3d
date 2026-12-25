@@ -2498,8 +2498,9 @@ void HandleInput(ImPlot3DPlot& plot) {
         ImGui::SetKeyOwner(ImGuiKey_MouseWheelY, plot.ID);
         const bool middle_zoom_down = middle_zoom && ImGui::IsMouseDown(ImGuiMouseButton_Middle);
         if (middle_zoom_down || IO.MouseWheel != 0.0f) {
-            float delta = middle_zoom_down ? (-0.01f * IO.MouseDelta.y) : (-plot_map.ZoomRate * IO.MouseWheel);
-            float zoom_rate = delta; // Positive = zoom in, negative = zoom out
+            const float delta = middle_zoom_down ? (-0.01f * IO.MouseDelta.y) : (-plot_map.ZoomRate * IO.MouseWheel);
+            // Inward steps undo outward steps and keep a positive scale even for large wheel deltas.
+            const float zoom_factor = delta < 0 ? 1.0f / (1.0f - delta) : 1.0f + delta;
 
             // For transforms like log scale, we use the approach from ImPlot:
             // Transform reference points with zoom expansion/contraction applied in pixel/NDC space,
@@ -2532,6 +2533,7 @@ void HandleInput(ImPlot3DPlot& plot) {
                 float dist_max =
                     ImSqrt((pix_max.x - mouse_pix.x) * (pix_max.x - mouse_pix.x) + (pix_max.y - mouse_pix.y) * (pix_max.y - mouse_pix.y));
 
+                const ImPlot3DRange previous = axis.Range;
                 if (zoom_around_mouse && (dist_min > 0 || dist_max > 0)) {
                     // Zoom around mouse: expand/contract distances from mouse position
                     // Direction vectors from mouse to endpoints
@@ -2539,9 +2541,8 @@ void HandleInput(ImPlot3DPlot& plot) {
                     ImVec2 dir_max = pix_max - mouse_pix;
 
                     // Apply zoom by scaling the distances
-                    // Note: zoom_rate is negative when zooming in (MouseWheel > 0), so we add it
-                    pix_min = mouse_pix + dir_min * (1.0f + zoom_rate);
-                    pix_max = mouse_pix + dir_max * (1.0f + zoom_rate);
+                    pix_min = mouse_pix + dir_min * zoom_factor;
+                    pix_max = mouse_pix + dir_max * zoom_factor;
 
                     // Project back to plot space via the plane
                     ImPlot3DPoint new_p_min = PixelsToPlotPlane(pix_min, mouse_plane, false);
@@ -2556,7 +2557,6 @@ void HandleInput(ImPlot3DPlot& plot) {
                 } else {
                     // Zoom around center
                     double ndc_limit = 0.5 * axis.NDCScale;
-                    double zoom_factor = 1.0f + zoom_rate;
 
                     // Create points in NDC space representing the new zoomed range
                     ImPlot3DPoint ndc_min(0.0f, 0.0f, 0.0f);
@@ -2570,6 +2570,10 @@ void HandleInput(ImPlot3DPlot& plot) {
 
                     axis.SetRange(plt_min[i], plt_max[i]);
                 }
+
+                // At high magnification the projected endpoints can round to the same value.
+                if (axis.Range.Size() <= 0 || axis.ScaledRange.Size() == 0 || ImNanOrInf(axis.ScaledRange.Size()))
+                    axis.SetRange(previous.Min, previous.Max);
 
                 axis.Held = true;
 
@@ -2636,6 +2640,10 @@ void SetupLock() {
     // Set default formatter/locator
     for (int i = 0; i < 3; i++) {
         ImPlot3DAxis& axis = plot.Axes[i];
+
+        // Limits may have been set before the final scale or constraints.
+        axis.Constrain();
+        axis.UpdateTransformCache();
 
         // Set formatter
         if (axis.Formatter == nullptr) {

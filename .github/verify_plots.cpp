@@ -147,10 +147,52 @@ static void CheckOutsideLegend() {
     }
 }
 
+static void CheckAxes() {
+    BeginFrame();
+    CHECK(ImPlot3D::BeginPlot("scale", ImVec2(-1, 240)));
+    ImPlot3D::SetupAxesLimits(1, 100, 0, 10, 0, 20);
+    ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_Log10);
+    ImPlot3D::SetupAxisLimitsConstraints(ImAxis3D_Y, 2, 8);
+    ImPlot3D::SetupAxisZoomConstraints(ImAxis3D_Z, 1, 10);
+    ImPlot3D::PlotDummy("item");
+    const ImPlot3DAxis* axes = ImPlot3D::GetCurrentPlot()->Axes;
+    CHECK(fabs(axes[0].PlotToNDC(10) - 0.5) < 1e-9);
+    CHECK(axes[1].Range.Min == 2 && axes[1].Range.Max == 8);
+    CHECK(axes[2].Range.Size() == 10);
+    ImPlot3D::EndPlot();
+    EndFrame();
+}
+
+static void CheckZoom() {
+    const float old_rate = ImPlot::GetInputMap().ZoomRate;
+    double previous = 10;
+    for (int frame = 0; frame < 7; ++frame) {
+        ImGui::GetIO().AddMousePosEvent(150, 150);
+        if (frame == 3 || frame == 5) {
+            ImPlot::GetInputMap().ZoomRate = frame == 3 ? 1.0f : 0.25f;
+            ImGui::GetIO().AddMouseWheelEvent(0, frame == 3 ? 1 : 4);
+        }
+        BeginFrame();
+        CHECK(ImPlot3D::BeginPlot("zoom", ImVec2(-1, 240), ImPlot3DFlags_CanvasOnly));
+        ImPlot3D::SetupAxesLimits(10, 20, 10, 20, 10, 20);
+        ImPlot3D::PlotDummy("item");
+        const ImPlot3DAxis& axis = ImPlot3D::GetCurrentPlot()->Axes[0];
+        CHECK(axis.Range.Size() > 0 && !ImNanOrInf(axis.PlotToNDC(15)));
+        if (frame == 3 || frame == 5)
+            CHECK(axis.Range.Size() < previous);
+        previous = axis.Range.Size();
+        ImPlot3D::EndPlot();
+        EndFrame();
+    }
+    ImPlot::GetInputMap().ZoomRate = old_rate;
+}
+
 int main() {
     VerifyCreateContexts(900, 800);
     CheckItems();
     CheckSurfaceColors();
+    CheckAxes();
+    CheckZoom();
     CheckOutsideLegend();
     CheckLegendMenu();
     CheckPopup();
