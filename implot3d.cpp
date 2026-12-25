@@ -1564,14 +1564,31 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     return true;
 }
 
+static bool Has16BitVertexLimit(const ImDrawList& draw_list) {
+#if IMGUI_VERSION_NUM >= 19300
+    return sizeof(ImDrawIdx) == 2 && !(draw_list.Flags & ImDrawFlags_UseVtxOffset);
+#else
+    return sizeof(ImDrawIdx) == 2 && !(draw_list.Flags & ImDrawListFlags_AllowVtxOffset);
+#endif
+}
+
 void EndPlot() {
     IMPLOT3D_CHECK_CTX();
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr, "Mismatched BeginPlot()/EndPlot()!");
     ImPlot3DPlot& plot = *gp.CurrentPlot;
 
-    // Move triangles from 3D draw list to ImGui draw list
-    plot.DrawList.SortedMoveToImGuiDrawList();
+    // With a fixed vertex budget, submit the decorations first so their actual cost is
+    // known before committing geometry. Keep them on top via a separate draw channel.
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    ImDrawListSplitter splitter;
+    const bool defer_geometry = Has16BitVertexLimit(*draw_list) && !plot.DrawList.ZBuffer.empty();
+    if (defer_geometry) {
+        splitter.Split(draw_list, 2);
+        splitter.SetCurrentChannel(draw_list, 1);
+    } else {
+        plot.DrawList.SortedMoveToImGuiDrawList();
+    }
 
     // Handle data fitting
     if (plot.FitThisFrame) {
@@ -1649,6 +1666,14 @@ void EndPlot() {
 
     // Render mouse position
     RenderMousePos();
+
+    if (defer_geometry) {
+        splitter.SetCurrentChannel(draw_list, 0);
+        ImGui::PushClipRect(plot.PlotRect.Min, plot.PlotRect.Max, true);
+        plot.DrawList.SortedMoveToImGuiDrawList();
+        ImGui::PopClipRect();
+        splitter.Merge(draw_list);
+    }
 
     // Axis context menus
     for (int i = 0; i < 3; i++) {
@@ -3303,13 +3328,8 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     ImDrawList& draw_list = *ImGui::GetWindowDrawList();
 
     const int tri_count = ZBuffer.Size;
-#if IMGUI_VERSION_NUM >= 19300
-    const bool has_offset = (draw_list.Flags & ImDrawFlags_UseVtxOffset) != 0;
-#else
-    const bool has_offset = (draw_list.Flags & ImDrawListFlags_AllowVtxOffset) != 0;
-#endif
     // Without vertex offsets the entire submission must fit before reserving any indices.
-    if (tri_count == 0 || (sizeof(ImDrawIdx) == 2 && !has_offset && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
+    if (tri_count == 0 || (ImPlot3D::Has16BitVertexLimit(draw_list) && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
         ResetBuffers();
         return;
     }

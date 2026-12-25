@@ -104,7 +104,62 @@ static bool CheckSurface(int N, bool offsets)
     return pass;
 }
 
+// Leave room for the surface but only a few more vertices for the legend.
+// Also exercise the case where both fit, with the same renderer and geometry.
+static bool CheckLegendBudget(bool enough_space)
+{
+    VerifyCreateContexts(1000, 1000);
+    ImGui::GetIO().BackendFlags &= ~ImGuiBackendFlags_RendererHasVtxOffset;
+    const int nx = 123, ny = 132;
+    static float xs[nx * ny], ys[nx * ny], zs[nx * ny];
+    for (int i = 0; i < nx * ny; ++i)
+    {
+        xs[i] = (i % nx) / float(nx - 1);
+        ys[i] = (i / nx) / float(ny - 1);
+        zs[i] = 0.5f;
+    }
+
+    ImGui::NewFrame();
+    ImGui::SetNextWindowPos(ImVec2(0, 0));
+    ImGui::SetNextWindowSize(ImVec2(1000, 1000));
+    ImGui::Begin("w");
+    if (!ImPlot3D::BeginPlot("p", ImVec2(500, 500), ImPlot3DFlags_NoTitle | ImPlot3DFlags_NoMouseText))
+        return false;
+    ImPlot3D::PlotSurface("s", xs, ys, zs, nx, ny, 0, 0, ImPlotSpec(ImPlotProp_Flags, ImPlot3DSurfaceFlags_NoLines | ImPlot3DSurfaceFlags_NoMarkers));
+    ImDrawList* list = ImGui::GetWindowDrawList();
+    const int cells = (nx - 1) * (ny - 1);
+    // Pad with quads so the test is independent of window decoration and tick counts.
+    while (!enough_space && list->VtxBuffer.Size + 4 * cells < 65528)
+        list->AddRectFilled(ImVec2(50, 50), ImVec2(52, 52), IM_COL32_WHITE);
+    const int before = list->VtxBuffer.Size;
+    const int before_idx = list->IdxBuffer.Size;
+    ImPlot3D::EndPlot();
+    const bool draw = enough_space || sizeof(ImDrawIdx) != 2;
+    const int decoration = list->VtxBuffer.Size - before - (draw ? 4 * cells : 0);
+    printf("surface with legend: before %d, surface %d, final %d\n", before, 4 * cells, list->VtxBuffer.Size);
+    if (decoration <= 0 || decoration >= 1000 || (sizeof(ImDrawIdx) == 2 && list->_VtxCurrentIdx >= 65536))
+        return false;
+    // Geometry must precede the legend in draw order even when its vertices were appended last.
+    if (draw && sizeof(ImDrawIdx) == 2 && (list->IdxBuffer[before_idx] < before + decoration || list->IdxBuffer.back() >= before + decoration))
+        return false;
+    ImGui::End();
+    ImGui::Render();
+    unsigned int count = 0;
+    for (const ImDrawCmd& cmd : list->CmdBuffer)
+    {
+        if (cmd.IdxOffset != count || cmd.VtxOffset != 0 || cmd.IdxOffset + cmd.ElemCount > (unsigned int)list->IdxBuffer.Size)
+            return false;
+        for (unsigned int i = 0; i < cmd.ElemCount; ++i)
+            if (list->IdxBuffer[cmd.IdxOffset + i] >= list->VtxBuffer.Size)
+                return false;
+        count += cmd.ElemCount;
+    }
+    const bool pass = count == (unsigned int)list->IdxBuffer.Size;
+    VerifyDestroyContexts();
+    return pass;
+}
+
 int main()
 {
-    return CheckSurface(129, true) && CheckSurface(129, false) && CheckSurface(300, true) ? 0 : 1;
+    return CheckLegendBudget(false) && CheckLegendBudget(true) && CheckSurface(129, true) && CheckSurface(129, false) && CheckSurface(300, true) ? 0 : 1;
 }
