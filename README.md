@@ -239,7 +239,7 @@ ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Horizontal);
 - Auto colors: `LegendBorder` follows `PlotBorder`, `LegendText` follows `InlayText` and `AxisGrid` follows `AxisText`, when those are customized.
 
 ## ⚠️ Extremely Important Note
-Dear ImGui uses 16-bit indices by default. Without vertex offsets, ImPlot3D skips the 3D geometry if adding it would bring the draw list to 65,536 vertices or more. For dense surfaces or meshes, choose one of the following options.
+Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high-density 3D visualizations such as complex surfaces or meshes. This can lead to assertion failures, data truncation, or visual glitches. To avoid these problems, it's recommended to:
 
 - Option 1: Enable 32-bit indices by uncommenting `#define ImDrawIdx unsigned int` in your ImGui `imconfig.h` file.
 - Option 2: Ensure your renderer supports the `ImGuiBackendFlags_RendererHasVtxOffset` flag. Many official ImGui backends already support this functionality.

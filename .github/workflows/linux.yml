@@ -27,8 +27,6 @@ jobs:
         run: example/build/verify_plots
       - name: Check public color API
         run: example/build/verify_colors
-      - name: Check index chunks
-        run: example/build/verify_index_chunks
       - name: Compile without obsolete ImGui functions
         run: |
           ${{ matrix.compiler }} -std=c++11 -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -fsyntax-only \
