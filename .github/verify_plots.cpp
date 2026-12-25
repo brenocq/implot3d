@@ -103,10 +103,56 @@ static void CheckSurfaceColors() {
     EndFrame();
 }
 
+static void CheckLegendMenu() {
+    for (int i = 0; i < 2; ++i) {
+        BeginFrame();
+        CHECK(ImPlot3D::BeginPlot("menus", ImVec2(350, 240)));
+        ImPlot3D::SetupLegend(ImPlotLocation_North, i ? ImPlotLegendFlags_NoMenus : 0);
+        ImPlot3D::PlotDummy("entry");
+        if (!i)
+            ImGui::OpenPopup("##PlotContext");
+        ImPlot3D::EndPlot();
+        CHECK(GImGui->OpenPopupStack.Size == 1);
+        ImGuiWindow* menu = GImGui->OpenPopupStack[0].Window;
+        CHECK(GImGui->MenusIdSubmittedThisFrame.contains(menu->GetID("Settings")));
+        CHECK(GImGui->MenusIdSubmittedThisFrame.contains(menu->GetID("Legend")) == (i == 0));
+        EndFrame();
+    }
+}
+
+static void CheckOutsideLegend() {
+    for (int frame = 0; frame < 6; ++frame) {
+        if (frame == 4)
+            ImGui::GetIO().AddMouseWheelEvent(0, -1);
+        BeginFrame();
+        CHECK(ImPlot3D::BeginPlot("outside", ImVec2(-1, 240)));
+        ImPlot3DPlot* plot = ImPlot3D::GetCurrentPlot();
+        ImPlot3D::SetupLegend(ImPlotLocation_North, ImPlotLegendFlags_Outside);
+        for (int i = 0; i < 20; ++i) {
+            char label[32];
+            snprintf(label, sizeof(label), "Entry %d", i);
+            ImPlot3D::PlotDummy(label);
+        }
+        ImPlot3D::EndPlot();
+        const ImPlotLegend& legend = plot->Items.Legend;
+        CHECK(plot->PlotRect.GetHeight() > 0);
+        if (frame > 0) {
+            CHECK(legend.RectClamped.Max.y <= plot->CanvasRect.Min.y);
+            const ImVec2 center = legend.RectClamped.GetCenter();
+            ImGui::GetIO().AddMousePosEvent(center.x, center.y);
+        }
+        if (frame == 5)
+            CHECK(legend.Scroll.y < 0);
+        EndFrame();
+    }
+}
+
 int main() {
     VerifyCreateContexts(900, 800);
     CheckItems();
     CheckSurfaceColors();
+    CheckOutsideLegend();
+    CheckLegendMenu();
     CheckPopup();
     VerifyDestroyContexts();
 }

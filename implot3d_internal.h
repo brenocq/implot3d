@@ -358,6 +358,7 @@ struct ImPlot3DPlot {
     bool Initialized;
     // Bounding rectangles
     ImRect FrameRect;  // Outermost bounding rectangle that encapsulates whole the plot/title/padding/etc
+    ImRect LegendOuterRect; // Bounds for scrolling outside legends
     ImRect CanvasRect; // Frame rectangle reduced by padding
     ImRect PlotRect;   // Bounding rectangle for the actual plot area
     // Rotation & axes & box

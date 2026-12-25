@@ -1450,7 +1450,7 @@ void ShowPlotContextMenu(ImPlot3DPlot& plot) {
 
     ImGui::Separator();
 
-    if ((ImGui::BeginMenu("Legend"))) {
+    if (!ImHasFlag(plot.Items.Legend.Flags, ImPlotLegendFlags_NoMenus) && ImGui::BeginMenu("Legend")) {
         if (ImPlot::ShowLegendContextMenu(plot.Items.Legend, !ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend)))
             ImFlipFlag(plot.Flags, ImPlot3DFlags_NoLegend);
         ImGui::EndMenu();
@@ -1624,7 +1624,7 @@ void EndPlot() {
     // Render legend (ImPlot's, laid out inside the plot area or, with ImPlotLegendFlags_Outside, in the frame)
     if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0) {
         const ImPlotStyle& ip_style = ImPlot::GetStyle();
-        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.FrameRect, ip_style.LegendPadding, ip_style.PlotPadding,
+        const bool legend_contextable = ImPlot::ShowLegend(plot.Items, plot.PlotRect, plot.LegendOuterRect, ip_style.LegendPadding, ip_style.PlotPadding,
                                                            ip_style.LegendInnerPadding, ip_style.LegendSpacing, ImPlot::GetStyleColorU32(ImPlotCol_LegendBg),
                                                            ImPlot::GetStyleColorU32(ImPlotCol_LegendBorder), *ImGui::GetWindowDrawList());
         // Open the legend context menu (the plot's own menu does not open when the legend is hovered, see HandleInput)
@@ -2656,6 +2656,8 @@ void SetupLock() {
     // Compute canvas/canvas rectangle
     plot.CanvasRect = ImRect(plot.FrameRect.Min + ImPlot::GetStyle().PlotPadding, plot.FrameRect.Max - ImPlot::GetStyle().PlotPadding);
 
+    plot.LegendOuterRect = plot.FrameRect;
+
     // Outside legend adjustments (same as ImPlot's: make room for the legend of the previous frame, it is reset below)
     ImPlotLegend& legend = plot.Items.Legend;
     if (!ImHasFlag(plot.Flags, ImPlot3DFlags_NoLegend) && plot.Items.GetLegendCount() > 0 && ImHasFlag(legend.Flags, ImPlotLegendFlags_Outside)) {
@@ -2666,14 +2668,28 @@ void SetupLock() {
         const bool east = ImHasFlag(legend.Location, ImPlotLocation_East) && !ImHasFlag(legend.Location, ImPlotLocation_West);
         const bool north = ImHasFlag(legend.Location, ImPlotLocation_North) && !ImHasFlag(legend.Location, ImPlotLocation_South);
         const bool south = ImHasFlag(legend.Location, ImPlotLocation_South) && !ImHasFlag(legend.Location, ImPlotLocation_North);
-        if ((west && !horz) || (west && horz && !north && !south))
-            plot.CanvasRect.Min.x += legend_size.x + ip_style.LegendPadding.x;
-        if ((east && !horz) || (east && horz && !north && !south))
-            plot.CanvasRect.Max.x -= legend_size.x + ip_style.LegendPadding.x;
-        if ((north && horz) || (north && !horz && !west && !east))
-            plot.CanvasRect.Min.y += legend_size.y + ip_style.LegendPadding.y;
-        if ((south && horz) || (south && !horz && !west && !east))
-            plot.CanvasRect.Max.y -= legend_size.y + ip_style.LegendPadding.y;
+        // Leave at least half of the usable canvas for the plot. Give ShowLegend the same
+        // strip (including its outer padding) so oversized legends scroll inside it.
+        const float title = plot.HasTitle() ? ImGui::GetTextLineHeight() + ip_style.LabelPadding.y : 0.0f;
+        const ImVec2 limit = ImVec2(plot.CanvasRect.GetWidth(), plot.CanvasRect.GetHeight() - title) * 0.5f;
+        const ImVec2 reserve = ImMin(legend_size + ip_style.LegendPadding, limit);
+        const ImVec2 extent = reserve - ip_style.LegendPadding + ip_style.PlotPadding;
+        if ((west && !horz) || (west && horz && !north && !south)) {
+            plot.LegendOuterRect.Max.x = plot.CanvasRect.Min.x + extent.x;
+            plot.CanvasRect.Min.x += reserve.x;
+        }
+        if ((east && !horz) || (east && horz && !north && !south)) {
+            plot.LegendOuterRect.Min.x = plot.CanvasRect.Max.x - extent.x;
+            plot.CanvasRect.Max.x -= reserve.x;
+        }
+        if ((north && horz) || (north && !horz && !west && !east)) {
+            plot.LegendOuterRect.Max.y = plot.CanvasRect.Min.y + extent.y;
+            plot.CanvasRect.Min.y += reserve.y;
+        }
+        if ((south && horz) || (south && !horz && !west && !east)) {
+            plot.LegendOuterRect.Min.y = plot.CanvasRect.Max.y - extent.y;
+            plot.CanvasRect.Max.y -= reserve.y;
+        }
     }
     plot.PlotRect = plot.CanvasRect;
 
