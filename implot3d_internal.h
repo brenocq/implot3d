@@ -33,6 +33,7 @@
 
 #ifndef IMGUI_DISABLE
 #include "imgui_internal.h"
+#include <limits.h>
 
 //-----------------------------------------------------------------------------
 // [SECTION] Constants
@@ -180,7 +181,7 @@ struct ImDrawList3D {
     void SetTexture(ImTextureRef tex_ref);
     void ResetTexture();
 
-    void SortedMoveToImGuiDrawList();
+    void SortedMoveToImGuiDrawList(int overlay_idx_count = 0);
 
     void ResetBuffers() {
         IdxBuffer.clear();
@@ -194,7 +195,10 @@ struct ImDrawList3D {
         ResetTexture();
     }
 
-    constexpr static unsigned int MaxIdx() { return 4294967295u; }
+    // ImVector sizes are signed. Check both products against the remaining space before multiplying.
+    static bool CanReserve(int idx_size, int vtx_size, unsigned int prims, unsigned int idx_per_prim, unsigned int vtx_per_prim) {
+        return prims == 0 || (idx_per_prim <= (INT_MAX - idx_size) / prims && vtx_per_prim <= (INT_MAX - vtx_size) / prims);
+    }
 };
 
 struct ImPlot3DNextItemData {

@@ -2,6 +2,16 @@
 #include "implot3d_internal.h"
 #include <stdio.h>
 
+// Test the reservation arithmetic without allocating multi-gigabyte buffers.
+static bool CheckCapacity() {
+    const int idx = INT_MAX - 120;
+    const int vtx = INT_MAX - 80;
+    return ImDrawList3D::CanReserve(idx, vtx, 2, 60, 40) &&      // Exact fit
+           !ImDrawList3D::CanReserve(idx + 1, vtx, 2, 60, 40) && // Only indices overflow
+           !ImDrawList3D::CanReserve(idx, vtx + 1, 2, 60, 40) && // Only vertices overflow
+           !ImDrawList3D::CanReserve(0, 0, 60000000, 60, 40);    // Circle outlines
+}
+
 static bool CheckSurface(int nx, int ny, bool offsets, bool legend, bool pad) {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -102,6 +112,10 @@ static bool CheckSurface(int nx, int ny, bool offsets, bool legend, bool pad) {
 
 int main() {
     IMGUI_CHECKVERSION();
+    if (!CheckCapacity()) {
+        fprintf(stderr, "Invalid primitive reservation limit\n");
+        return 1;
+    }
     const struct {
         int nx, ny;
         bool legend, pad;

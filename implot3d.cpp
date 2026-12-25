@@ -1902,9 +1902,10 @@ void EndPlot() {
     RenderMousePos();
 
     if (defer_geometry) {
+        const int overlay_idx_count = draw_list->IdxBuffer.Size;
         splitter.SetCurrentChannel(draw_list, 0);
         ImGui::PushClipRect(plot.PlotRect.Min, plot.PlotRect.Max, true);
-        plot.DrawList.SortedMoveToImGuiDrawList();
+        plot.DrawList.SortedMoveToImGuiDrawList(overlay_idx_count);
         ImGui::PopClipRect();
         splitter.Merge(draw_list);
     }
@@ -3894,12 +3895,17 @@ void ImDrawList3D::ResetTexture() { SetTexture(ImTextureID(0)); }
 #define GET_TEX_REF(cmd) (cmd).TextureId
 #endif
 
-void ImDrawList3D::SortedMoveToImGuiDrawList() {
+void ImDrawList3D::SortedMoveToImGuiDrawList(int overlay_idx_count) {
     ImDrawList& draw_list = *ImGui::GetWindowDrawList();
 
     const int tri_count = ZBuffer.Size;
-    // Without vertex offsets the entire submission must fit before reserving any indices.
-    if (tri_count == 0 || (ImPlot3D::Has16BitVertexLimit(draw_list) && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
+    // Check the entire submission before writing the first chunk. Shared vertices may
+    // be copied into several chunks, but each index needs at most one vertex.
+    const bool chunked = sizeof(ImDrawIdx) == 2 && VtxBuffer.Size >= 65536;
+    const int max_vertices = chunked ? IdxBuffer.Size : VtxBuffer.Size;
+    if (tri_count == 0 || IdxBuffer.Size > INT_MAX - draw_list.IdxBuffer.Size - overlay_idx_count ||
+        max_vertices > INT_MAX - draw_list.VtxBuffer.Size ||
+        (ImPlot3D::Has16BitVertexLimit(draw_list) && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
         ResetBuffers();
         return;
     }
@@ -3925,7 +3931,7 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     // Emit depth-sorted triangles in chunks, copying only the vertices used in each chunk.
     // Leave room for all three vertices of the next triangle or start a new chunk.
     // PrimReserve starts a new draw command with its own vertex offset as needed.
-    if (sizeof(ImDrawIdx) == 2 && VtxBuffer.Size >= 65536) {
+    if (chunked) {
         const int vtx_count = VtxBuffer.Size;
         const unsigned int max_chunk_vtx = 65535;
         int* stamp = (int*)IM_ALLOC(sizeof(int) * vtx_count);                                    // chunk that last mapped each vertex

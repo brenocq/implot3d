@@ -1147,8 +1147,10 @@ template <class _Renderer> void RenderPrimitivesEx(const _Renderer& renderer) {
         cull_box.Max = plot.RangeMax();
     }
 
-    // Find how many can be reserved up to end of current draw command's limit
-    unsigned int prims_to_render = ImMin(renderer.Prims, (ImDrawList3D::MaxIdx() - draw_list_3d._VtxCurrentIdx) / renderer.VtxConsumed);
+    const unsigned int prims_to_render = renderer.Prims;
+    if (!ImDrawList3D::CanReserve(draw_list_3d.IdxBuffer.Size, draw_list_3d.VtxBuffer.Size, prims_to_render, renderer.IdxConsumed,
+                                  renderer.VtxConsumed))
+        return;
 
     // Reserve vertices and indices to render the primitives
     draw_list_3d.PrimReserve(prims_to_render * renderer.IdxConsumed, prims_to_render * renderer.VtxConsumed);
