@@ -245,23 +245,35 @@ struct ImPlot3DAxis {
     inline void Constrain() {
         Range.Min = ImConstrainNan(ImPlot3D::ImConstrainInf3D(Range.Min));
         Range.Max = ImConstrainNan(ImPlot3D::ImConstrainInf3D(Range.Max));
-        if (Range.Min < ConstraintRange.Min)
+        // Move disjoint ranges to the nearest boundary before clipping the overlap.
+        const double width = Range.Size();
+        if (Range.Max <= ConstraintRange.Min) {
             Range.Min = ConstraintRange.Min;
-        if (Range.Max > ConstraintRange.Max)
+            Range.Max = Range.Min + width;
+        } else if (Range.Min >= ConstraintRange.Max) {
             Range.Max = ConstraintRange.Max;
-        double zoom = Range.Size();
-        if (zoom < ConstraintZoom.Min) {
-            double delta = (ConstraintZoom.Min - zoom) * 0.5;
-            Range.Min -= delta;
-            Range.Max += delta;
+            Range.Min = Range.Max - width;
         }
-        if (zoom > ConstraintZoom.Max) {
-            double delta = (zoom - ConstraintZoom.Max) * 0.5;
-            Range.Min += delta;
-            Range.Max -= delta;
+        Range.Min = ImMax(Range.Min, ConstraintRange.Min);
+        Range.Max = ImMin(Range.Max, ConstraintRange.Max);
+
+        // Zoom around the center, shifting the interval back inside the hard limits.
+        const double zoom = ImMin(ImClamp(Range.Size(), ConstraintZoom.Min, ConstraintZoom.Max), ConstraintRange.Size());
+        if (zoom != Range.Size()) {
+            Range.Min = ImMax(Range.Min + (Range.Size() - zoom) * 0.5, ConstraintRange.Min);
+            Range.Max = Range.Min + zoom;
+            if (Range.Max > ConstraintRange.Max) {
+                Range.Max = ConstraintRange.Max;
+                Range.Min = ImMax(Range.Max - zoom, ConstraintRange.Min);
+            }
         }
-        if (Range.Max <= Range.Min)
-            Range.Max = Range.Min + DBL_EPSILON;
+        // A fixed epsilon can round away entirely at nonzero coordinates.
+        if (Range.Max <= Range.Min) {
+            if (Range.Min < ConstraintRange.Max)
+                Range.Max = nextafter(Range.Min, HUGE_VAL);
+            else
+                Range.Min = nextafter(Range.Max, -HUGE_VAL);
+        }
     }
 
     inline void UpdateTransformCache() {
@@ -274,7 +286,8 @@ struct ImPlot3DAxis {
     }
 
     inline double PlotToNDC(double plt) const {
-        if (TransformForward != nullptr) {
+        // Adjacent values can round to the same transformed coordinate.
+        if (TransformForward != nullptr && ScaledRange.Min != ScaledRange.Max) {
             double s = TransformForward(plt, TransformData);
             return (s - ScaledRange.Min) / ScaledRange.Size();
         }
@@ -282,7 +295,7 @@ struct ImPlot3DAxis {
     }
 
     inline double NDCToPlot(double t) const {
-        if (TransformInverse != nullptr) {
+        if (TransformInverse != nullptr && ScaledRange.Min != ScaledRange.Max) {
             double s = t * ScaledRange.Size() + ScaledRange.Min;
             return TransformInverse(s, TransformData);
         }

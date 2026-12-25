@@ -1158,15 +1158,7 @@ ImPlot3DPoint PlotToNDC(const ImPlot3DPlot& plot, const ImPlot3DPoint& point) {
     ImPlot3DPoint ndc_point;
     for (int i = 0; i < 3; i++) {
         const ImPlot3DAxis& axis = plot.Axes[i];
-        // Apply forward transform if needed, then normalize to [0, 1]
-        double plt = point[i];
-        double t;
-        if (axis.TransformForward != nullptr) {
-            double s = axis.TransformForward(plt, axis.TransformData);
-            t = (s - axis.ScaledRange.Min) / (axis.ScaledRange.Max - axis.ScaledRange.Min);
-        } else {
-            t = (plt - axis.Range.Min) / (axis.Range.Max - axis.Range.Min);
-        }
+        const double t = axis.PlotToNDC(point[i]);
         // Convert point to NDC range [-0.5*NDCScale, 0.5*NDCScale]
         const double ndc_range = 0.5;
         ndc_point[i] = (ImHasFlag(axis.Flags, ImPlot3DAxisFlags_Invert) ? (ndc_range - t) : (t - ndc_range)) * axis.NDCScale;

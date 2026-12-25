@@ -169,6 +169,43 @@ static void CheckAxes() {
     EndFrame();
 }
 
+static void CheckConstrainedAxes() {
+    BeginFrame();
+    CHECK(ImPlot3D::BeginPlot("disjoint", ImVec2(-1, 240)));
+    ImPlot3D::SetupAxesLimits(50, 60, 0, 10, 29, 32);
+    ImPlot3D::SetupAxisScale(ImAxis3D_X, ImPlotScale_Log10);
+    for (int i = 0; i < 3; ++i)
+        ImPlot3D::SetupAxisLimitsConstraints(i, 20, 30);
+    ImPlot3D::SetupAxisZoomConstraints(ImAxis3D_Z, 4, 8);
+    ImPlot3D::PlotDummy("item");
+    const ImPlot3DAxis* axes = ImPlot3D::GetCurrentPlot()->Axes;
+    for (int i = 0; i < 3; ++i) {
+        const ImPlot3DAxis& axis = axes[i];
+        CHECK(axis.Range.Min >= 20 && axis.Range.Max <= 30 && axis.Range.Size() > 0);
+        CHECK(axis.ScaledRange.Size() > 0 && !ImNanOrInf(axis.ScaledRange.Size()));
+        CHECK(axis.PlotToNDC(axis.Range.Min) == 0 && axis.PlotToNDC(axis.Range.Max) == 1);
+        CHECK(!ImNanOrInf(axis.NDCToPlot(0.5)));
+    }
+    CHECK(axes[2].Range.Size() == 4);
+    ImPlot3D::EndPlot();
+    EndFrame();
+
+    ImPlot3DAxis axis;
+    axis.ConstraintRange = ImPlot3DRange(20, nextafter(20.0, HUGE_VAL));
+    axis.SetRange(30, 30);
+    CHECK(axis.Range.Min == 20 && axis.Range.Max == axis.ConstraintRange.Max);
+    axis.SetRange(10, 10);
+    CHECK(axis.Range.Min == 20 && axis.Range.Max == axis.ConstraintRange.Max);
+    axis.TransformForward = ImPlot::TransformForward_Log10;
+    axis.TransformInverse = ImPlot::TransformInverse_Log10;
+    axis.UpdateTransformCache();
+    CHECK(axis.PlotToNDC(axis.Range.Min) == 0 && axis.PlotToNDC(axis.Range.Max) == 1);
+    CHECK(!ImNanOrInf(axis.NDCToPlot(0.5)));
+    axis.ConstraintZoom.Min = 4;
+    axis.SetRange(0, 10);
+    CHECK(axis.Range.Min == 20 && axis.Range.Max == axis.ConstraintRange.Max);
+}
+
 static void CheckZoom() {
     const float old_rate = ImPlot::GetInputMap().ZoomRate;
     double previous = 10;
@@ -198,6 +235,7 @@ int main() {
     CheckItems();
     CheckSurfaceColors();
     CheckAxes();
+    CheckConstrainedAxes();
     CheckZoom();
     CheckOutsideLegend();
     CheckLegendMenu();
