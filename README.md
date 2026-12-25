@@ -158,11 +158,13 @@ ImGui::DestroyContext();
 The example uses the published ImPlot revision pinned in `example/CMakeLists.txt`. That revision assumes an active 2D plot in `ImPlot::IsLegendEntryHovered` and `ImPlot::BeginLegendPopup`. Avoid those two calls in 3D plots with this pin. To test the corresponding ImPlot fix locally, use a separate build directory and an absolute path to the paired checkout.
 
 ```sh
-cmake -S example -B build-paired -DFETCHCONTENT_SOURCE_DIR_IMPLOT=/absolute/path/to/implot
-cmake --build build-paired
+cmake -S example -B build-paired -DFETCHCONTENT_SOURCE_DIR_IMPLOT=/absolute/path/to/implot \
+    -DIMPLOT3D_BUILD_VERIFY_TOOLS=ON -DIMPLOT3D_VERIFY_PAIRED_LEGEND=ON
+cmake --build build-paired --target verify_plots
+./build-paired/verify_plots
 ```
 
-Publish the ImPlot fix first, then update the example pin to that public revision and verify both legend calls before releasing ImPlot3D.
+The optional test moves the mouse over a 3D legend entry and right-clicks to open its popup. Publish the ImPlot fix first, then update the example pin. Before releasing ImPlot3D, remove the temporary CMake option and the `IMPLOT3D_VERIFY_PAIRED_LEGEND` guards in `.github/verify_plots.cpp` so the interaction runs in every Linux CI build.
 
 #### Colors and colormaps
 - `ImPlot3DCol_XXX` -> `ImPlotCol_XXX`, `ImPlot3DColormap_XXX` -> `ImPlotColormap_XXX`
