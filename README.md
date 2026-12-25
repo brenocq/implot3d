@@ -122,7 +122,7 @@ To integrate ImPlot3D into your application, follow these steps:
 You're now ready to start plotting in 3D!
 
 ## ⚠️ Extremely Important Note
-Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high-density 3D visualizations such as complex surfaces or meshes. This can lead to assertion failures, data truncation, or visual glitches. To avoid these problems, it's recommended to:
+By default, Dear ImGui uses 16-bit indices, so anything beyond 65,535 vertices may not be rendered. If parts of a plot or whole plots are missing, try one of these options:
 
 - Option 1: Enable 32-bit indices by uncommenting `#define ImDrawIdx unsigned int` in your ImGui `imconfig.h` file.
 - Option 2: Ensure your renderer supports the `ImGuiBackendFlags_RendererHasVtxOffset` flag. Many official ImGui backends already support this functionality.

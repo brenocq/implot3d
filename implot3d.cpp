@@ -1820,14 +1820,31 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     return true;
 }
 
+static bool Has16BitVertexLimit(const ImDrawList& draw_list) {
+#if IMGUI_VERSION_NUM >= 19300
+    return sizeof(ImDrawIdx) == 2 && !(draw_list.Flags & ImDrawFlags_UseVtxOffset);
+#else
+    return sizeof(ImDrawIdx) == 2 && !(draw_list.Flags & ImDrawListFlags_AllowVtxOffset);
+#endif
+}
+
 void EndPlot() {
     IMPLOT3D_CHECK_CTX();
     ImPlot3DContext& gp = *GImPlot3D;
     IM_ASSERT_USER_ERROR(gp.CurrentPlot != nullptr, "Mismatched BeginPlot()/EndPlot()!");
     ImPlot3DPlot& plot = *gp.CurrentPlot;
 
-    // Move triangles from 3D draw list to ImGui draw list
-    plot.DrawList.SortedMoveToImGuiDrawList();
+    // With a fixed vertex budget, submit the decorations first so their actual cost is
+    // known before committing geometry. Keep them on top via a separate draw channel.
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    ImDrawListSplitter splitter;
+    const bool defer_geometry = Has16BitVertexLimit(*draw_list) && !plot.DrawList.ZBuffer.empty();
+    if (defer_geometry) {
+        splitter.Split(draw_list, 2);
+        splitter.SetCurrentChannel(draw_list, 1);
+    } else {
+        plot.DrawList.SortedMoveToImGuiDrawList();
+    }
 
     // Handle data fitting
     if (plot.FitThisFrame) {
@@ -1883,6 +1900,15 @@ void EndPlot() {
 
     // Render mouse position
     RenderMousePos();
+
+    if (defer_geometry) {
+        const int overlay_idx_count = draw_list->IdxBuffer.Size;
+        splitter.SetCurrentChannel(draw_list, 0);
+        ImGui::PushClipRect(plot.PlotRect.Min, plot.PlotRect.Max, true);
+        plot.DrawList.SortedMoveToImGuiDrawList(overlay_idx_count);
+        ImGui::PopClipRect();
+        splitter.Merge(draw_list);
+    }
 
     // Legend context menu
     if (ImGui::BeginPopup("##LegendContext")) {
@@ -3869,12 +3895,17 @@ void ImDrawList3D::ResetTexture() { SetTexture(ImTextureID(0)); }
 #define GET_TEX_REF(cmd) (cmd).TextureId
 #endif
 
-void ImDrawList3D::SortedMoveToImGuiDrawList() {
+void ImDrawList3D::SortedMoveToImGuiDrawList(int overlay_idx_count) {
     ImDrawList& draw_list = *ImGui::GetWindowDrawList();
 
     const int tri_count = ZBuffer.Size;
-    if (tri_count == 0) {
-        // No triangles, just reset buffers and return
+    // Check the entire submission before writing the first chunk. Shared vertices may
+    // be copied into several chunks, but each index needs at most one vertex.
+    const bool chunked = sizeof(ImDrawIdx) == 2 && VtxBuffer.Size >= 65536;
+    const int max_vertices = chunked ? IdxBuffer.Size : VtxBuffer.Size;
+    if (tri_count == 0 || IdxBuffer.Size > INT_MAX - draw_list.IdxBuffer.Size - overlay_idx_count ||
+        max_vertices > INT_MAX - draw_list.VtxBuffer.Size ||
+        (ImPlot3D::Has16BitVertexLimit(draw_list) && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
         ResetBuffers();
         return;
     }
@@ -3897,6 +3928,115 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
         return (za < zb) ? -1 : (za > zb) ? 1 : 0;
     });
 
+    // Emit depth-sorted triangles in chunks, copying only the vertices used in each chunk.
+    // Leave room for all three vertices of the next triangle or start a new chunk.
+    // PrimReserve starts a new draw command with its own vertex offset as needed.
+    if (chunked) {
+        const int vtx_count = VtxBuffer.Size;
+        const unsigned int max_chunk_vtx = 65535;
+        int* stamp = (int*)IM_ALLOC(sizeof(int) * vtx_count);                                    // chunk that last mapped each vertex
+        unsigned int* local = (unsigned int*)IM_ALLOC(sizeof(unsigned int) * vtx_count);         // its index inside that chunk
+        unsigned int* chunk_vtx = (unsigned int*)IM_ALLOC(sizeof(unsigned int) * max_chunk_vtx); // chunk -> original vertex
+        for (int i = 0; i < vtx_count; i++)
+            stamp[i] = -1;
+
+        const bool multi_tex = _TextureBuffer.Size > 1;
+        const ImTextureRef default_tex = GET_TEX_REF(draw_list._CmdHeader);
+        ImTextureRef curr_tex = default_tex;
+        const ImTextureRef invalid_tex = ImTextureID(0);
+
+        int chunk = 0;
+        int first = 0;
+        while (first < tri_count) {
+            // Find how many triangles fit in this chunk, assigning local vertex indices as they are first used
+            unsigned int n_vtx = 0;
+            int last = first;
+            for (; last < tri_count; last++) {
+                const int base_idx = tris[last].tri_idx * 3;
+                unsigned int added = 0;
+                for (int k = 0; k < 3; k++) {
+                    int v = (int)IdxBuffer.Data[base_idx + k];
+                    if (stamp[v] != chunk) {
+                        // A vertex repeated inside the triangle is counted once: mark it as mapped while counting
+                        stamp[v] = chunk;
+                        local[v] = n_vtx + added;
+                        chunk_vtx[n_vtx + added] = (unsigned int)v;
+                        added++;
+                    }
+                }
+                n_vtx += added;
+                if (n_vtx > max_chunk_vtx - 3) {
+                    last++;
+                    break;
+                }
+            }
+            const int n_tri = last - first;
+
+            draw_list.PrimReserve(n_tri * 3, (int)n_vtx);
+            const unsigned int idx_offset = draw_list._VtxCurrentIdx;
+            for (unsigned int i = 0; i < n_vtx; i++)
+                draw_list._VtxWritePtr[i] = VtxBuffer.Data[chunk_vtx[i]];
+            draw_list._VtxWritePtr += n_vtx;
+            draw_list._VtxCurrentIdx += n_vtx;
+
+            ImDrawIdx* idx_out_begin = draw_list._IdxWritePtr;
+            ImDrawIdx* idx_out = idx_out_begin;
+            for (int i = first; i < last; i++) {
+                const int base_idx = tris[i].tri_idx * 3;
+                for (int k = 0; k < 3; k++)
+                    *idx_out++ = (ImDrawIdx)(local[(int)IdxBuffer.Data[base_idx + k]] + idx_offset);
+            }
+            ImDrawIdx* idx_out_end = idx_out;
+            draw_list._IdxWritePtr = idx_out_end;
+
+            if (multi_tex) {
+                // Same per-texture command splitting as the single chunk path below
+                draw_list.CmdBuffer.back().ElemCount -= (unsigned int)(n_tri * 3);
+                ImDrawIdx* last_cmd_buffer_idx = idx_out_begin;
+                idx_out = idx_out_begin;
+                for (int i = first; i < last; i++, idx_out += 3) {
+                    const unsigned int vtx_idx = (unsigned int)IdxBuffer.Data[tris[i].tri_idx * 3];
+                    ImTextureRef tri_tex = invalid_tex;
+                    for (int j = 0; j < _TextureBuffer.Size; j++)
+                        if (vtx_idx >= _TextureBuffer[j].VtxIdx)
+                            tri_tex = _TextureBuffer[j].TexRef;
+                    if (tri_tex == invalid_tex)
+                        tri_tex = default_tex;
+
+                    if (tri_tex != curr_tex) {
+                        draw_list.CmdBuffer.back().ElemCount += (unsigned int)(idx_out - last_cmd_buffer_idx);
+                        last_cmd_buffer_idx = idx_out;
+                        curr_tex = tri_tex;
+                        SET_TEX_REF(draw_list._CmdHeader, curr_tex);
+                        ImDrawCmd draw_cmd;
+                        draw_cmd.ClipRect = draw_list._CmdHeader.ClipRect;
+                        SET_TEX_REF(draw_cmd, GET_TEX_REF(draw_list._CmdHeader));
+                        draw_cmd.VtxOffset = draw_list._CmdHeader.VtxOffset;
+                        draw_cmd.IdxOffset = (unsigned int)(idx_out - draw_list.IdxBuffer.Data);
+                        draw_list.CmdBuffer.push_back(draw_cmd);
+                    }
+                }
+                draw_list.CmdBuffer.back().ElemCount += (unsigned int)(idx_out_end - last_cmd_buffer_idx);
+            }
+
+            first = last;
+            chunk++;
+        }
+
+        if (multi_tex && curr_tex != default_tex) {
+            // Restore default texture
+            SET_TEX_REF(draw_list._CmdHeader, default_tex);
+            draw_list.AddDrawCmd();
+        }
+
+        IM_FREE(chunk_vtx);
+        IM_FREE(local);
+        IM_FREE(stamp);
+        ResetBuffers();
+        IM_FREE(tris);
+        return;
+    }
+
     // Reserve space in the ImGui draw list
     draw_list.PrimReserve(IdxBuffer.Size, VtxBuffer.Size);
 
@@ -3906,23 +4046,16 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     draw_list._VtxWritePtr += VtxBuffer.Size;
     draw_list._VtxCurrentIdx += (unsigned int)VtxBuffer.Size;
 
-    // Maximum index allowed to not overflow ImDrawIdx
-    unsigned int max_index_allowed = MaxIdx() - idx_offset;
-
     // Copy indices with triangle sorting based on distance from viewer
     ImDrawIdx* idx_out_begin = draw_list._IdxWritePtr;
     ImDrawIdx* idx_out = idx_out_begin;
-    ImDrawIdx* idx_in = IdxBuffer.Data;
+    ImU32* idx_in = IdxBuffer.Data;
     for (int i = 0; i < tri_count; i++) {
         int tri_i = tris[i].tri_idx;
         int base_idx = tri_i * 3;
         unsigned int i0 = (unsigned int)idx_in[base_idx + 0];
         unsigned int i1 = (unsigned int)idx_in[base_idx + 1];
         unsigned int i2 = (unsigned int)idx_in[base_idx + 2];
-
-        // Check if after adding offset any of these indices exceed max_index_allowed
-        if (i0 > max_index_allowed || i1 > max_index_allowed || i2 > max_index_allowed)
-            continue;
 
         idx_out[0] = (ImDrawIdx)(i0 + idx_offset);
         idx_out[1] = (ImDrawIdx)(i1 + idx_offset);
