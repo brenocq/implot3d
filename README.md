@@ -122,10 +122,10 @@ To integrate ImPlot3D into your application, follow these steps:
 You're now ready to start plotting in 3D!
 
 ## ⚠️ Extremely Important Note
-Dear ImGui, by default, uses 16-bit indexing, which might cause issues with high-density 3D visualizations such as complex surfaces or meshes. This can lead to assertion failures, data truncation, or visual glitches. To avoid these problems, it's recommended to:
+Dear ImGui uses 16-bit indices by default. ImPlot3D splits large surfaces and meshes into depth-sorted draw commands when the renderer supports vertex offsets. Without offsets, ImPlot3D skips the plot's 3D geometry if the draw list, including the legend and mouse text, would reach 65,536 vertices. For dense plots, choose one of the following options.
 
 - Option 1: Enable 32-bit indices by uncommenting `#define ImDrawIdx unsigned int` in your ImGui `imconfig.h` file.
-- Option 2: Ensure your renderer supports the `ImGuiBackendFlags_RendererHasVtxOffset` flag. Many official ImGui backends already support this functionality.
+- Option 2: Use a renderer that sets `ImGuiBackendFlags_RendererHasVtxOffset` and applies each draw command's `VtxOffset`. Many official ImGui backends already support this functionality.
 
 ## 💬 FAQ
 #### Why ImPlot3D?
