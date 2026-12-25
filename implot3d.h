@@ -391,7 +391,8 @@ IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const
 
 // Plot the surface defined by a grid of vertices. The grid is defined by the x and y arrays, and the z array contains the height of each vertex. A
 // total of x_count * y_count vertices are expected for each array. Leave #scale_min and #scale_max both at 0 for automatic color scaling, or set them
-// to a predefined range
+// to a predefined range. LineColors uses one color per grid edge: (x_count - 1) * y_count horizontal edges in row order,
+// followed by x_count * (y_count - 1) vertical edges in column order.
 IMPLOT3D_TMP void PlotSurface(const char* label_id, const T* xs, const T* ys, const T* zs, int x_count, int y_count, double scale_min = 0.0,
                               double scale_max = 0.0, const ImPlotSpec& spec = ImPlotSpec());
 

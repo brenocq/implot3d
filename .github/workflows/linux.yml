@@ -25,3 +25,9 @@ jobs:
           cmake --build build
       - name: Check plot state
         run: example/build/verify_plots
+      - name: Check index chunks
+        run: example/build/verify_index_chunks
+      - name: Compile without obsolete ImGui functions
+        run: |
+          ${{ matrix.compiler }} -std=c++11 -DIMGUI_DISABLE_OBSOLETE_FUNCTIONS -fsyntax-only \
+            -Iexample/build/_deps/imgui-src -Iexample/build/_deps/implot-src implot3d.cpp

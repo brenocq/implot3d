@@ -75,9 +75,38 @@ static void CheckPopup() {
     }
 }
 
+static void CheckSurfaceColors() {
+    BeginFrame();
+    CHECK(ImPlot3D::BeginPlot("grid", ImVec2(400, 300), ImPlot3DFlags_CanvasOnly));
+    float x[9], y[9], z[9] = {};
+    for (int i = 0; i < 9; ++i) {
+        x[i] = (i % 3) * 0.5f;
+        y[i] = (i / 3) * 0.5f;
+    }
+    ImU32 colors[12];
+    for (int i = 0; i < 12; ++i)
+        colors[i] = IM_COL32(i, 100, 200, 255);
+    ImPlotSpec spec;
+    spec.LineColors = colors;
+    spec.Flags = ImPlot3DSurfaceFlags_NoFill | ImPlot3DSurfaceFlags_NoMarkers;
+    ImPlot3D::PlotSurface("edges", x, y, z, 3, 3, 0, 0, spec);
+    const ImVector<ImDrawVert>& vertices = ImPlot3D::GetCurrentPlot()->DrawList.VtxBuffer;
+    CHECK(vertices.Size == 12 * 4);
+    for (int i = 0; i < 12; ++i) {
+        CHECK(vertices[4 * i].col == colors[i]);
+        const int start = i < 6 ? i / 2 * 3 + i % 2 : (i - 6) / 2 + i % 2 * 3;
+        const ImVec2 a = ImPlot3D::PlotToPixels(ImPlot3DPoint(x[start], y[start], 0));
+        const ImVec2 p = vertices[4 * i].pos, q = vertices[4 * i + 3].pos;
+        CHECK(fabsf((p.x + q.x) / 2 - a.x) < 0.001f && fabsf((p.y + q.y) / 2 - a.y) < 0.001f);
+    }
+    ImPlot3D::EndPlot();
+    EndFrame();
+}
+
 int main() {
     VerifyCreateContexts(900, 800);
     CheckItems();
+    CheckSurfaceColors();
     CheckPopup();
     VerifyDestroyContexts();
 }

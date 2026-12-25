@@ -15,12 +15,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-int main()
+static bool CheckSurface(int N, bool offsets)
 {
-    const int N = 300;
     VerifyCreateContexts(1000.0f, 1000.0f);
     ImGuiIO& io = ImGui::GetIO();
-    (void)io;
+    if (!offsets)
+        io.BackendFlags &= ~ImGuiBackendFlags_RendererHasVtxOffset;
+    const bool reject = !offsets && sizeof(ImDrawIdx) == 2;
 
     float* xs = (float*)malloc(sizeof(float) * N * N);
     float* ys = (float*)malloc(sizeof(float) * N * N);
@@ -30,7 +31,7 @@ int main()
         {
             xs[i * N + j] = (float)j / (N - 1);
             ys[i * N + j] = (float)i / (N - 1);
-            zs[i * N + j] = 0.3f * sinf(6.0f * xs[i * N + j]) * cosf(6.0f * ys[i * N + j]);
+            zs[i * N + j] = N == 129 ? 0.5f : 0.3f * sinf(6.0f * xs[i * N + j]) * cosf(6.0f * ys[i * N + j]);
         }
 
     for (int frame = 0; frame < 3; ++frame) // the first frames fit the axes to the data, and quads outside the range are culled
@@ -39,10 +40,18 @@ int main()
     ImGui::SetNextWindowPos(ImVec2(0, 0));
     ImGui::SetNextWindowSize(ImVec2(1000, 1000));
     ImGui::Begin("w", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav);
-    if (ImPlot3D::BeginPlot("p", ImVec2(-1, -1), ImPlot3DFlags_NoLegend))
+    if (ImPlot3D::BeginPlot("p", ImVec2(-1, -1), N == 129 ? ImPlot3DFlags_CanvasOnly : ImPlot3DFlags_NoLegend))
     {
         ImPlot3D::PlotSurface("s", xs, ys, zs, N, N, 0.0, 0.0, ImPlotSpec(ImPlotProp_Flags, ImPlot3DSurfaceFlags_NoLines | ImPlot3DSurfaceFlags_NoMarkers));
+        ImDrawList* list = ImGui::GetWindowDrawList();
+        const int before = list->IdxBuffer.Size;
         ImPlot3D::EndPlot();
+        if ((N == 129 && list->IdxBuffer.Size - before != (reject ? 0 : 128 * 128 * 6)) || list->_IdxWritePtr != list->IdxBuffer.Data + list->IdxBuffer.Size ||
+            (sizeof(ImDrawIdx) == 2 && list->_VtxCurrentIdx >= 65536))
+        {
+            fprintf(stderr, "invalid draw list for %d x %d (offsets %d)\n", N, N, offsets);
+            return false;
+        }
     }
     ImGui::End();
     ImGui::EndFrame();
@@ -59,7 +68,7 @@ int main()
         for (int c = 0; c < list->CmdBuffer.Size; ++c)
         {
             const ImDrawCmd& cmd = list->CmdBuffer[c];
-            if (cmd.ElemCount < 3 * 1000) // the surface commands are large; skip small plot decoration
+            if (N != 129 && cmd.ElemCount < 3 * 1000) // the surface commands are large; skip small plot decoration
                 continue;
             cmds++;
             for (unsigned int e = 0; e + 2 < cmd.ElemCount; e += 3)
@@ -84,13 +93,18 @@ int main()
             }
         }
     }
-    const int expected = (N - 1) * (N - 1) * 2;
+    const int expected = reject ? 0 : (N - 1) * (N - 1) * 2;
     printf("commands %d, triangles %d (at least %d), max index %d, out of range %d, stretched %d\n", cmds, tris, expected,
            max_cmd_idx, bad_index, stretched);
     // The plot box and axes add a few triangles of their own (some long), so allow them: a wrapped index stretches far more.
-    const bool pass = tris >= expected && bad_index == 0 && stretched * 50 < tris;
+    const bool pass = bad_index == 0 && (reject ? tris < 1000 : (tris >= expected && stretched * 50 < tris));
     puts(pass ? "ok" : "FAIL");
     VerifyDestroyContexts();
     free(xs); free(ys); free(zs);
-    return pass ? 0 : 1;
+    return pass;
+}
+
+int main()
+{
+    return CheckSurface(129, true) && CheckSurface(129, false) && CheckSurface(300, true) ? 0 : 1;
 }

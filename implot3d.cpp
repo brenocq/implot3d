@@ -3271,8 +3271,13 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     ImDrawList& draw_list = *ImGui::GetWindowDrawList();
 
     const int tri_count = ZBuffer.Size;
-    if (tri_count == 0) {
-        // No triangles, just reset buffers and return
+#if IMGUI_VERSION_NUM >= 19300
+    const bool has_offset = (draw_list.Flags & ImDrawFlags_UseVtxOffset) != 0;
+#else
+    const bool has_offset = (draw_list.Flags & ImDrawListFlags_AllowVtxOffset) != 0;
+#endif
+    // Without vertex offsets the entire submission must fit before reserving any indices.
+    if (tri_count == 0 || (sizeof(ImDrawIdx) == 2 && !has_offset && draw_list._VtxCurrentIdx + VtxBuffer.Size >= 65536)) {
         ResetBuffers();
         return;
     }
@@ -3299,7 +3304,7 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     // vertex offset (the renderer must support ImGuiBackendFlags_RendererHasVtxOffset, like ImGui's own large draw lists).
     // The sorted triangles are emitted in order, and a new chunk starts when the next triangle would need the chunk to
     // address more than 65535 distinct vertices. A chunk holds a copy of the vertices its triangles use.
-    if (sizeof(ImDrawIdx) == 2 && VtxBuffer.Size > 65536 && (draw_list.Flags & ImDrawListFlags_AllowVtxOffset)) {
+    if (sizeof(ImDrawIdx) == 2 && VtxBuffer.Size >= 65536) {
         const int vtx_count = VtxBuffer.Size;
         const unsigned int max_chunk_vtx = 65535; // 65535 vertices, so that a chunk never ends exactly on the 16-bit limit
         int* stamp = (int*)IM_ALLOC(sizeof(int) * vtx_count);       // chunk that last mapped each vertex
@@ -3414,9 +3419,6 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
     draw_list._VtxWritePtr += VtxBuffer.Size;
     draw_list._VtxCurrentIdx += (unsigned int)VtxBuffer.Size;
 
-    // Maximum index allowed to not overflow ImDrawIdx
-    unsigned int max_index_allowed = (sizeof(ImDrawIdx) == 2 ? 65535u : 4294967295u) - idx_offset;
-
     // Copy indices with triangle sorting based on distance from viewer
     ImDrawIdx* idx_out_begin = draw_list._IdxWritePtr;
     ImDrawIdx* idx_out = idx_out_begin;
@@ -3427,10 +3429,6 @@ void ImDrawList3D::SortedMoveToImGuiDrawList() {
         unsigned int i0 = (unsigned int)idx_in[base_idx + 0];
         unsigned int i1 = (unsigned int)idx_in[base_idx + 1];
         unsigned int i2 = (unsigned int)idx_in[base_idx + 2];
-
-        // Check if after adding offset any of these indices exceed max_index_allowed
-        if (i0 > max_index_allowed || i1 > max_index_allowed || i2 > max_index_allowed)
-            continue;
 
         idx_out[0] = (ImDrawIdx)(i0 + idx_offset);
         idx_out[1] = (ImDrawIdx)(i1 + idx_offset);

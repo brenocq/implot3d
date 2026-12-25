@@ -1276,12 +1276,11 @@ template <typename _Getter> void PlotSurfaceEx(const char* label_id, const _Gett
 
         // Render lines
         if (getter.Count >= 2 && n.RenderLine && !ImHasFlag(spec.Flags, ImPlot3DSurfaceFlags_NoLines)) {
+            const GetterSurfaceLines<_Getter> lines(getter, x_count, y_count);
             if (s.LineColors != nullptr)
-                RenderPrimitives2<RendererLineSegments>(GetterSurfaceLines<_Getter>(getter, x_count, y_count),
-                                                        GetterIdxColor(s.LineColors, getter.Count), s.LineWeight);
+                RenderPrimitives2<RendererLineSegments>(lines, GetterIdxColor(s.LineColors, lines.Count / 2), s.LineWeight);
             else
-                RenderPrimitives2<RendererLineSegments>(GetterSurfaceLines<_Getter>(getter, x_count, y_count),
-                                                        GetterConstColor(ImGui::GetColorU32(s.LineColor)), s.LineWeight);
+                RenderPrimitives2<RendererLineSegments>(lines, GetterConstColor(ImGui::GetColorU32(s.LineColor)), s.LineWeight);
         }
 
         // Render markers
