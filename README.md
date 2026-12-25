@@ -122,7 +122,7 @@ To integrate ImPlot3D into your application, follow these steps:
 You're now ready to start plotting in 3D!
 
 ## ⚠️ Extremely Important Note
-If you notice visual glitches, such as missing parts of the plot, try one of these two options.
+Without vertex offsets, plots may disappear if they exceed Dear ImGui's default 16-bit limit of 65,535 vertices per draw list. If you notice visual glitches, such as missing parts of the plot, try one of these two options.
 
 - Option 1: Enable 32-bit indices by uncommenting `#define ImDrawIdx unsigned int` in your ImGui `imconfig.h` file.
 - Option 2: Ensure your renderer supports the `ImGuiBackendFlags_RendererHasVtxOffset` flag. Many official ImGui backends already support this functionality.
