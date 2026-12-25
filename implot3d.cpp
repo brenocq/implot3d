@@ -1475,6 +1475,16 @@ void ShowPlotContextMenu(ImPlot3DPlot& plot) {
 // [SECTION] Begin/End Plot
 //-----------------------------------------------------------------------------
 
+// Match ImPlot's per-plot item lifetime without resetting a surrounding subplot.
+static void ResetPlotItems(ImPlot3DContext& gp) {
+    ImPlotContext& ip = *GImPlot;
+    ip.CurrentItems = gp.PreviousItems;
+    ip.CurrentItem = ip.PreviousItem = nullptr;
+    ip.NextItemData.Reset();
+    gp.PreviousItems = nullptr;
+    gp.CurrentPlot = nullptr;
+}
+
 bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     IMPLOT3D_CHECK_CTX();
     ImPlot3DContext& gp = *GImPlot3D;
@@ -1485,18 +1495,20 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     ImGuiWindow* window = g.CurrentWindow;
 
     // Skip if needed
-    if (window->SkipItems)
+    ImPlotContext& ip = *GImPlot;
+    gp.PreviousItems = ip.CurrentItems;
+    if (window->SkipItems) {
+        ResetPlotItems(gp);
         return false;
+    }
 
     // Get or create plot
     const ImGuiID ID = window->GetID(title_id);
     const bool just_created = gp.Plots.GetByKey(ID) == nullptr;
     gp.CurrentPlot = gp.Plots.GetOrAddByKey(ID);
     // Items go through ImPlot's item API, so point it at this plot's items until EndPlot
-    ImPlotContext& ip = *GImPlot;
-    gp.PreviousItems = ip.CurrentItems;
     ip.CurrentItems = &gp.CurrentPlot->Items;
-    ip.PreviousItem = nullptr;
+    ip.CurrentItem = ip.PreviousItem = nullptr;
     ImPlot3DPlot& plot = *gp.CurrentPlot;
 
     // Populate plot
@@ -1532,10 +1544,7 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     plot.FrameRect = ImRect(window->DC.CursorPos, window->DC.CursorPos + frame_size);
     ImGui::ItemSize(plot.FrameRect);
     if (!ImGui::ItemAdd(plot.FrameRect, plot.ID, &plot.FrameRect)) {
-        gp.CurrentPlot = nullptr;
-        ip.CurrentItems = gp.PreviousItems;
-        ip.CurrentItem = nullptr;
-        gp.PreviousItems = nullptr;
+        ResetPlotItems(gp);
         return false;
     }
 
@@ -1543,7 +1552,8 @@ bool BeginPlot(const char* title_id, const ImVec2& size, ImPlot3DFlags flags) {
     for (int i = 0; i < ImAxis3D_COUNT; i++)
         plot.Axes[i].Reset();
 
-    // Push frame rect clipping
+    // Scope item labels and context menus to this plot.
+    ImGui::PushOverrideID(plot.Items.ID);
     ImGui::PushClipRect(plot.FrameRect.Min, plot.FrameRect.Max, true);
     plot.DrawList._SharedData = ImGui::GetDrawListSharedData();
     plot.DrawList._ParentDrawList = window->DrawList;
@@ -1666,12 +1676,8 @@ void EndPlot() {
     // Pop frame rect clipping
     ImGui::PopClipRect();
 
-    // Reset current plot
-    gp.CurrentPlot = nullptr;
-    ImPlotContext& ip = *GImPlot;
-    ip.CurrentItems = gp.PreviousItems;
-    ip.CurrentItem = nullptr;
-    gp.PreviousItems = nullptr;
+    ImGui::PopID();
+    ResetPlotItems(gp);
 
     // Reset the plot items for the next frame
     for (int i = 0; i < plot.Items.GetItemCount(); i++)
