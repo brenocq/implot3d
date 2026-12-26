@@ -13,8 +13,6 @@
 // [SECTION] Macros and Defines
 // [SECTION] Forward declarations and basic types
 // [SECTION] Flags & Enumerations
-// [SECTION] Specs API
-// [SECTION] Callbacks
 // [SECTION] Context
 // [SECTION] Begin/End Plot
 // [SECTION] Setup
@@ -35,6 +33,7 @@
 
 #pragma once
 #include "imgui.h"
+#include "implot.h" // ImPlot3D extends ImPlot and requires it (see ImPlot3D::CreateContext)
 #ifndef IMGUI_DISABLE
 
 //-----------------------------------------------------------------------------
@@ -47,8 +46,6 @@
 
 #define IMPLOT3D_VERSION "0.6 WIP"            // ImPlot3D version
 #define IMPLOT3D_VERSION_NUM 600              // Integer encoded version
-#define IMPLOT3D_AUTO -1                      // Deduce variable automatically
-#define IMPLOT3D_AUTO_COL ImVec4(0, 0, 0, -1) // Deduce color automatically
 #define IMPLOT3D_TMP template <typename T> IMPLOT3D_API
 
 //-----------------------------------------------------------------------------
@@ -58,6 +55,7 @@
 // Forward declarations
 struct ImPlot3DContext;
 struct ImPlot3DStyle;
+struct ImPlot3DInputMap;
 struct ImPlot3DPoint;
 struct ImPlot3DRay;
 struct ImPlot3DPlane;
@@ -66,20 +64,12 @@ struct ImPlot3DRange;
 struct ImPlot3DQuat;
 
 // Enums
-typedef int ImPlot3DCond;     // -> ImPlot3DCond_              // Enum: Condition for flags
-typedef int ImPlot3DCol;      // -> ImPlot3DCol_               // Enum: Styling colors
 typedef int ImPlot3DStyleVar; // -> ImPlot3DStyleVar_          // Enum: Style variables
-typedef int ImPlot3DMarker;   // -> ImPlot3DMarker_            // Enum: Marker styles
-typedef int ImPlot3DLocation; // -> ImPlot3DLocation_          // Enum: Locations
 typedef int ImAxis3D;         // -> ImAxis3D_                  // Enum: Axis indices
 typedef int ImPlane3D;        // -> ImPlane3D_                 // Enum: Plane indices
-typedef int ImPlot3DScale;    // -> ImPlot3DScale_             // Enum: Axis scale (linear, log, etc.)
-typedef int ImPlot3DColormap; // -> ImPlot3DColormap_          // Enum: Colormaps
-typedef int ImPlot3DProp;     // -> ImPlot3DProp_              // Enum: Plot properties
 
 // Flags
 typedef int ImPlot3DFlags;         // -> ImPlot3DFlags_         // Flags: for BeginPlot()
-typedef int ImPlot3DItemFlags;     // -> ImPlot3DItemFlags_     // Flags: Item flags
 typedef int ImPlot3DScatterFlags;  // -> ImPlot3DScatterFlags_  // Flags: Scatter plot flags
 typedef int ImPlot3DLineFlags;     // -> ImPlot3DLineFlags_     // Flags: Line plot flags
 typedef int ImPlot3DTriangleFlags; // -> ImPlot3DTriangleFlags_ // Flags: Triangle plot flags
@@ -88,7 +78,6 @@ typedef int ImPlot3DSurfaceFlags;  // -> ImPlot3DSurfaceFlags_  // Flags: Surfac
 typedef int ImPlot3DMeshFlags;     // -> ImPlot3DMeshFlags_     // Flags: Mesh plot flags
 typedef int ImPlot3DImageFlags;    // -> ImPlot3DImageFlags_    // Flags: Image plot flags
 typedef int ImPlot3DDummyFlags;    // -> ImPlot3DDummyFlags_    // Flags: Dummy flags
-typedef int ImPlot3DLegendFlags;   // -> ImPlot3DLegendFlags_   // Flags: Legend flags
 typedef int ImPlot3DAxisFlags;     // -> ImPlot3DAxisFlags_     // Flags: Axis flags
 
 // Fallback for ImGui versions before v1.92: define ImTextureRef as ImTextureID
@@ -100,26 +89,6 @@ typedef ImTextureID ImTextureRef;
 //-----------------------------------------------------------------------------
 // [SECTION] Flags & Enumerations
 //-----------------------------------------------------------------------------
-
-// Plotting properties. These provide syntactic sugar for creating ImPlot3DSpec from (ImPlot3DProp,value) pairs
-enum ImPlot3DProp_ {
-    ImPlot3DProp_LineColor,        // Line color; IMPLOT3D_AUTO_COL will use next Colormap color
-    ImPlot3DProp_LineColors,       // Array of line colors (ImU32*); if nullptr, use LineColor for all
-    ImPlot3DProp_LineWeight,       // Line weight in pixels
-    ImPlot3DProp_FillColor,        // Fill color (applies to shaded regions); IMPLOT3D_AUTO_COL will use next Colormap color
-    ImPlot3DProp_FillColors,       // Array of fill colors (ImU32*); if nullptr, use FillColor for all
-    ImPlot3DProp_FillAlpha,        // Alpha multiplier (applies to FillColor, FillColors, MarkerFillColor, and MarkerFillColors)
-    ImPlot3DProp_Marker,           // Marker type
-    ImPlot3DProp_MarkerSize,       // Size of markers (radius) *in pixels*
-    ImPlot3DProp_MarkerSizes,      // Array of marker sizes (float*); if nullptr, use MarkerSize for all
-    ImPlot3DProp_MarkerLineColor,  // Marker outline color; IMPLOT3D_AUTO_COL will use next LineColor
-    ImPlot3DProp_MarkerLineColors, // Array of marker outline colors (ImU32*); if nullptr, use MarkerLineColor for all
-    ImPlot3DProp_MarkerFillColor,  // Marker fill color; IMPLOT3D_AUTO_COL will use LineColor
-    ImPlot3DProp_MarkerFillColors, // Array of marker fill colors (ImU32*); if nullptr, use MarkerFillColor for all
-    ImPlot3DProp_Offset,           // Data index offset
-    ImPlot3DProp_Stride,           // Data stride in bytes; IMPLOT3D_AUTO will result in sizeof(T) where T is the type passed to PlotX
-    ImPlot3DProp_Flags             // Optional item flags; can be composed from common ImPlot3DItemFlags and/or specialized ImPlot3DXFlags
-};
 
 // Flags for ImPlot3D::BeginPlot()
 enum ImPlot3DFlags_ {
@@ -137,89 +106,27 @@ enum ImPlot3DFlags_ {
     ImPlot3DFlags_CanvasOnly = ImPlot3DFlags_NoTitle | ImPlot3DFlags_NoLegend | ImPlot3DFlags_NoMouseText,
 };
 
-// Represents a condition for SetupAxisLimits etc. (same as ImGuiCond, but we only support a subset of those enums)
-enum ImPlot3DCond_ {
-    ImPlot3DCond_None = ImGuiCond_None,     // No condition (always set the variable), same as _Always
-    ImPlot3DCond_Always = ImGuiCond_Always, // No condition (always set the variable)
-    ImPlot3DCond_Once = ImGuiCond_Once,     // Set the variable once per runtime session (only the first call will succeed)
-};
-
-enum ImPlot3DCol_ {
-    // Plot colors
-    ImPlot3DCol_TitleText,  // Title color
-    ImPlot3DCol_InlayText,  // Color for texts appearing inside of plots
-    ImPlot3DCol_FrameBg,    // Frame background color
-    ImPlot3DCol_PlotBg,     // Plot area background color
-    ImPlot3DCol_PlotBorder, // Plot area border color
-    // Legend colors
-    ImPlot3DCol_LegendBg,     // Legend background color
-    ImPlot3DCol_LegendBorder, // Legend border color
-    ImPlot3DCol_LegendText,   // Legend text color
-    // Axis colors
-    ImPlot3DCol_AxisText,      // Axis label and tick lables color
-    ImPlot3DCol_AxisGrid,      // Axis grid color
-    ImPlot3DCol_AxisTick,      // Axis tick color (defaults to AxisGrid)
-    ImPlot3DCol_AxisBg,        // Background color of axis hover region (defaults to transparent)
-    ImPlot3DCol_AxisBgHovered, // Axis hover color (defaults to ImGuiCol_ButtonHovered)
-    ImPlot3DCol_AxisBgActive,  // Axis active color (defaults to ImGuiCol_ButtonActive)
-    ImPlot3DCol_COUNT,
-};
-
 // Plot styling variables
 enum ImPlot3DStyleVar_ {
-    // Item style
-    ImPlot3DStyleVar_LineWeight, // float, plot item line weight in pixels
-    ImPlot3DStyleVar_Marker,     // int,   marker specification
-    ImPlot3DStyleVar_MarkerSize, // float, marker size in pixels (roughly the marker's "radius")
-    ImPlot3DStyleVar_FillAlpha,  // float, alpha modifier applied to all plot item fills
     // Plot style
     ImPlot3DStyleVar_PlotDefaultSize, // ImVec2, default size used when ImVec2(0,0) is passed to BeginPlot
     ImPlot3DStyleVar_PlotMinSize,     // ImVec2, minimum size plot frame can be when shrunk
-    ImPlot3DStyleVar_PlotPadding,     // ImVec2, padding between widget frame and plot area, labels, or outside legends (i.e. main padding)
-    ImPlot3DStyleVar_LabelPadding,    // ImVec2, padding between axes labels, tick labels, and plot edge
     ImPlot3DStyleVar_ViewScaleFactor, // float, scale factor for 3D view, you can use it to make the whole plot larger or smaller
-    // Legend style
-    ImPlot3DStyleVar_LegendPadding,      // ImVec2, legend padding from plot edges
-    ImPlot3DStyleVar_LegendInnerPadding, // ImVec2, legend inner padding from legend edges
-    ImPlot3DStyleVar_LegendSpacing,      // ImVec2, spacing between legend entries
     ImPlot3DStyleVar_COUNT
-};
-
-enum ImPlot3DMarker_ {
-    ImPlot3DMarker_None = -2, // No marker
-    ImPlot3DMarker_Auto = -1, // Automatic marker selection
-    ImPlot3DMarker_Circle,    // Circle marker (default)
-    ImPlot3DMarker_Square,    // Square maker
-    ImPlot3DMarker_Diamond,   // Diamond marker
-    ImPlot3DMarker_Up,        // Upward-pointing triangle marker
-    ImPlot3DMarker_Down,      // Downward-pointing triangle marker
-    ImPlot3DMarker_Left,      // Leftward-pointing triangle marker
-    ImPlot3DMarker_Right,     // Rightward-pointing triangle marker
-    ImPlot3DMarker_Cross,     // Cross marker (not fillable)
-    ImPlot3DMarker_Plus,      // Plus marker (not fillable)
-    ImPlot3DMarker_Asterisk,  // Asterisk marker (not fillable)
-    ImPlot3DMarker_COUNT
-};
-
-// Flags for items
-enum ImPlot3DItemFlags_ {
-    ImPlot3DItemFlags_None = 0,          // Default
-    ImPlot3DItemFlags_NoLegend = 1 << 0, // The item won't have a legend entry displayed
-    ImPlot3DItemFlags_NoFit = 1 << 1,    // The item won't be considered for plot fits
 };
 
 // Flags for PlotScatter
 enum ImPlot3DScatterFlags_ {
     ImPlot3DScatterFlags_None = 0, // Default
-    ImPlot3DScatterFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DScatterFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DScatterFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DScatterFlags_NoFit = ImPlotItemFlags_NoFit,
 };
 
 // Flags for PlotLine
 enum ImPlot3DLineFlags_ {
     ImPlot3DLineFlags_None = 0, // Default
-    ImPlot3DLineFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DLineFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DLineFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DLineFlags_NoFit = ImPlotItemFlags_NoFit,
     ImPlot3DLineFlags_Segments = 1 << 10, // A line segment will be rendered from every two consecutive points
     ImPlot3DLineFlags_Loop = 1 << 11,     // The last and first point will be connected to form a closed loop
     ImPlot3DLineFlags_SkipNaN = 1 << 12,  // NaNs values will be skipped instead of rendered as missing data
@@ -228,8 +135,8 @@ enum ImPlot3DLineFlags_ {
 // Flags for PlotTriangle
 enum ImPlot3DTriangleFlags_ {
     ImPlot3DTriangleFlags_None = 0, // Default
-    ImPlot3DTriangleFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DTriangleFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DTriangleFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DTriangleFlags_NoFit = ImPlotItemFlags_NoFit,
     ImPlot3DTriangleFlags_NoLines = 1 << 10,   // No lines will be rendered
     ImPlot3DTriangleFlags_NoFill = 1 << 11,    // No fill will be rendered
     ImPlot3DTriangleFlags_NoMarkers = 1 << 12, // No markers will be rendered
@@ -238,8 +145,8 @@ enum ImPlot3DTriangleFlags_ {
 // Flags for PlotQuad
 enum ImPlot3DQuadFlags_ {
     ImPlot3DQuadFlags_None = 0, // Default
-    ImPlot3DQuadFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DQuadFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DQuadFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DQuadFlags_NoFit = ImPlotItemFlags_NoFit,
     ImPlot3DQuadFlags_NoLines = 1 << 10,   // No lines will be rendered
     ImPlot3DQuadFlags_NoFill = 1 << 11,    // No fill will be rendered
     ImPlot3DQuadFlags_NoMarkers = 1 << 12, // No markers will be rendered
@@ -248,8 +155,8 @@ enum ImPlot3DQuadFlags_ {
 // Flags for PlotSurface
 enum ImPlot3DSurfaceFlags_ {
     ImPlot3DSurfaceFlags_None = 0, // Default
-    ImPlot3DSurfaceFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DSurfaceFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DSurfaceFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DSurfaceFlags_NoFit = ImPlotItemFlags_NoFit,
     ImPlot3DSurfaceFlags_NoLines = 1 << 10,   // No lines will be rendered
     ImPlot3DSurfaceFlags_NoFill = 1 << 11,    // No fill will be rendered
     ImPlot3DSurfaceFlags_NoMarkers = 1 << 12, // No markers will be rendered
@@ -258,8 +165,8 @@ enum ImPlot3DSurfaceFlags_ {
 // Flags for PlotMesh
 enum ImPlot3DMeshFlags_ {
     ImPlot3DMeshFlags_None = 0, // Default
-    ImPlot3DMeshFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DMeshFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DMeshFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DMeshFlags_NoFit = ImPlotItemFlags_NoFit,
     ImPlot3DMeshFlags_NoLines = 1 << 10,   // No lines will be rendered
     ImPlot3DMeshFlags_NoFill = 1 << 11,    // No fill will be rendered
     ImPlot3DMeshFlags_NoMarkers = 1 << 12, // No markers will be rendered
@@ -268,34 +175,13 @@ enum ImPlot3DMeshFlags_ {
 // Flags for PlotImage
 enum ImPlot3DImageFlags_ {
     ImPlot3DImageFlags_None = 0, // Default
-    ImPlot3DImageFlags_NoLegend = ImPlot3DItemFlags_NoLegend,
-    ImPlot3DImageFlags_NoFit = ImPlot3DItemFlags_NoFit,
+    ImPlot3DImageFlags_NoLegend = ImPlotItemFlags_NoLegend,
+    ImPlot3DImageFlags_NoFit = ImPlotItemFlags_NoFit,
 };
 
 // Flags for PlotDummy
 enum ImPlot3DDummyFlags_ {
     ImPlot3DDummyFlags_None = 0 // Default
-};
-
-// Flags for legends
-enum ImPlot3DLegendFlags_ {
-    ImPlot3DLegendFlags_None = 0,                 // Default
-    ImPlot3DLegendFlags_NoButtons = 1 << 0,       // Legend icons will not function as hide/show buttons
-    ImPlot3DLegendFlags_NoHighlightItem = 1 << 1, // Plot items will not be highlighted when their legend entry is hovered
-    ImPlot3DLegendFlags_Horizontal = 1 << 2,      // Legend entries will be displayed horizontally
-};
-
-// Used to position legend on a plot
-enum ImPlot3DLocation_ {
-    ImPlot3DLocation_Center = 0,                                                 // Center-center
-    ImPlot3DLocation_North = 1 << 0,                                             // Top-center
-    ImPlot3DLocation_South = 1 << 1,                                             // Bottom-center
-    ImPlot3DLocation_West = 1 << 2,                                              // Center-left
-    ImPlot3DLocation_East = 1 << 3,                                              // Center-right
-    ImPlot3DLocation_NorthWest = ImPlot3DLocation_North | ImPlot3DLocation_West, // Top-left
-    ImPlot3DLocation_NorthEast = ImPlot3DLocation_North | ImPlot3DLocation_East, // Top-right
-    ImPlot3DLocation_SouthWest = ImPlot3DLocation_South | ImPlot3DLocation_West, // Bottom-left
-    ImPlot3DLocation_SouthEast = ImPlot3DLocation_South | ImPlot3DLocation_East  // Bottom-right
 };
 
 // Flags for axis
@@ -330,172 +216,25 @@ enum ImPlane3D_ {
     ImPlane3D_COUNT,
 };
 
-// Axis scale
-enum ImPlot3DScale_ {
-    ImPlot3DScale_Linear = 0, // Default linear scale
-    ImPlot3DScale_Log10,      // Base 10 log scale
-    ImPlot3DScale_SymLog,     // Symmetric base 10 log scale
-};
-
-// Colormaps
-enum ImPlot3DColormap_ {
-    ImPlot3DColormap_Deep = 0,      // Same as seaborn "deep"
-    ImPlot3DColormap_Dark = 1,      // Same as matplotlib "Set1"
-    ImPlot3DColormap_Pastel = 2,    // Same as matplotlib "Pastel1"
-    ImPlot3DColormap_Paired = 3,    // Same as matplotlib "Paired"
-    ImPlot3DColormap_Viridis = 4,   // Same as matplotlib "viridis"
-    ImPlot3DColormap_Plasma = 5,    // Same as matplotlib "plasma"
-    ImPlot3DColormap_Hot = 6,       // Same as matplotlib/MATLAB "hot"
-    ImPlot3DColormap_Cool = 7,      // Same as matplotlib/MATLAB "cool"
-    ImPlot3DColormap_Pink = 8,      // Same as matplotlib/MATLAB "pink"
-    ImPlot3DColormap_Jet = 9,       // Same as matplotlib/MATLAB "jet"
-    ImPlot3DColormap_Twilight = 10, // Same as matplotlib "twilight"
-    ImPlot3DColormap_RdBu = 11,     // Same as matplotlib "RdBu"
-    ImPlot3DColormap_BrBG = 12,     // Same as matplotlib "BrGB"
-    ImPlot3DColormap_PiYG = 13,     // Same as matplotlib "PiYG"
-    ImPlot3DColormap_Spectral = 14, // Same as matplotlib "Spectral"
-    ImPlot3DColormap_Greys = 15,    // White/black
-};
-
-//-----------------------------------------------------------------------------
-// [SECTION] Specs API
-//-----------------------------------------------------------------------------
-
-// Plot item styling specification. Provide these to PlotX functions to override styling, specify
-// offsetting or stride, or set optional flags. This struct can be used in the following ways:
-//
-// 1. By declaring and defining a struct instance:
-//
-//    ImPlot3DSpec spec;
-//    spec.LineColor = ImVec4(1,0,0,1);
-//    spec.LineWeight = 2.0f;
-//    spec.Marker = ImPlot3DMarker_Circle;
-//    spec.Flags = (ImPlot3DItemFlags)ImPlot3DItemFlags_NoLegend | ImPlot3DLineFlags_Segments;
-//    ImPlot3D::PlotLine("MyLine", xs, ys, zs, 100, spec);
-//
-// 2. Inline using ImPlot3DProp,value pairs (order does NOT matter):
-//
-//    ImPlot3D::PlotLine("MyLine", xs, ys, zs, 100, {
-//      ImPlot3DProp_LineColor, ImVec4(1,0,0,1),
-//      ImPlot3DProp_LineWeight, 2.0f,
-//      ImPlot3DProp_Marker, ImPlot3DMarker_Circle,
-//      ImPlot3DProp_Flags, (ImPlot3DItemFlags)ImPlot3DItemFlags_NoLegend | ImPlot3DLineFlags_Segments
-//    });
-struct ImPlot3DSpec {
-    ImVec4 LineColor = IMPLOT3D_AUTO_COL;        // Line color; IMPLOT3D_AUTO_COL will use next Colormap color
-    ImU32* LineColors = nullptr;                 // Per-index line colors; if nullptr, use LineColor for all
-    float LineWeight = 1.0f;                     // Line weight in pixels
-    ImVec4 FillColor = IMPLOT3D_AUTO_COL;        // Fill color (applies to shaded regions); IMPLOT3D_AUTO_COL will use next Colormap color
-    ImU32* FillColors = nullptr;                 // Per-index fill colors; if nullptr, use FillColor for all
-    float FillAlpha = IMPLOT3D_AUTO;             // Alpha multiplier (applies to FillColor, FillColors, MarkerFillColor, and MarkerFillColors)
-    ImPlot3DMarker Marker = ImPlot3DMarker_Auto; // Marker type
-    float MarkerSize = IMPLOT3D_AUTO;            // Size of markers (radius) *in pixels*
-    float* MarkerSizes = nullptr;                // Per-index marker sizes; if nullptr, use MarkerSize for all
-    ImVec4 MarkerLineColor = IMPLOT3D_AUTO_COL;  // Marker outline color; IMPLOT3D_AUTO_COL will use LineColor
-    ImU32* MarkerLineColors = nullptr;           // Per-index marker outline colors; if nullptr, use MarkerLineColor for all
-    ImVec4 MarkerFillColor = IMPLOT3D_AUTO_COL;  // Marker fill color; IMPLOT3D_AUTO_COL will use LineColor
-    ImU32* MarkerFillColors = nullptr;           // Per-index marker fill colors; if nullptr, use MarkerFillColor for all
-    int Offset = 0;                              // Data index offset
-    int Stride = IMPLOT3D_AUTO;                  // Data stride in bytes; IMPLOT3D_AUTO will result in sizeof(T) where T is the type passed to PlotX
-    ImPlot3DItemFlags Flags =
-        ImPlot3DItemFlags_None; // Optional item flags; can be composed from common ImPlot3DItemFlags and/or specialized ImPlot3DXFlags
-
-    ImPlot3DSpec() {}
-
-    // Construct a plot item specification from (ImPlot3DProp,value) pairs in any order
-    // E.g. ImPlot3DSpec(ImPlot3DProp_LineColor, my_color, ImPlot3DProp_Marker, ImPlot3DMarker_Circle)
-    template <typename... Args> ImPlot3DSpec(Args... args) {
-        static_assert((sizeof...(Args)) % 2 == 0, "Odd number of arguments! You must provide (ImPlot3DProp,value) pairs!");
-        SetProp(args...);
-    }
-
-    // Set properties from (ImPlot3DProp,value) pairs in any order
-    // E.g. SetProp(ImPlot3DProp_LineColor, my_color, ImPlot3DProp_Marker, ImPlot3DMarker_Circle)
-    template <typename Arg, typename... Args> void SetProp(ImPlot3DProp prop, Arg arg, Args... args) {
-        static_assert((sizeof...(Args)) % 2 == 0, "Odd number of arguments! You must provide (ImPlot3DProp,value) pairs!");
-        SetProp(prop, arg);
-        SetProp(args...);
-    }
-
-    // Set a property from a scalar value.
-    template <typename T> void SetProp(ImPlot3DProp prop, T v) {
-        switch (prop) {
-            case ImPlot3DProp_LineColor: LineColor = ImGui::ColorConvertU32ToFloat4((ImU32)v); return;
-            case ImPlot3DProp_LineWeight: LineWeight = (float)v; return;
-            case ImPlot3DProp_FillColor: FillColor = ImGui::ColorConvertU32ToFloat4((ImU32)v); return;
-            case ImPlot3DProp_FillAlpha: FillAlpha = (float)v; return;
-            case ImPlot3DProp_Marker: Marker = (ImPlot3DMarker)v; return;
-            case ImPlot3DProp_MarkerSize: MarkerSize = (float)v; return;
-            case ImPlot3DProp_MarkerLineColor: MarkerLineColor = ImGui::ColorConvertU32ToFloat4((ImU32)v); return;
-            case ImPlot3DProp_MarkerFillColor: MarkerFillColor = ImGui::ColorConvertU32ToFloat4((ImU32)v); return;
-            case ImPlot3DProp_Offset: Offset = (int)v; return;
-            case ImPlot3DProp_Stride: Stride = (int)v; return;
-            case ImPlot3DProp_Flags: Flags = (ImPlot3DItemFlags)v; return;
-            default: break;
-        }
-        IM_ASSERT(0 && "User provided an ImPlot3DProp which cannot be set from scalar value!");
-    }
-
-    // Set a property from an ImU32* array (per-index colors).
-    void SetProp(ImPlot3DProp prop, ImU32* v) {
-        switch (prop) {
-            case ImPlot3DProp_LineColors: LineColors = v; return;
-            case ImPlot3DProp_FillColors: FillColors = v; return;
-            case ImPlot3DProp_MarkerLineColors: MarkerLineColors = v; return;
-            case ImPlot3DProp_MarkerFillColors: MarkerFillColors = v; return;
-            default: break;
-        }
-        IM_ASSERT(0 && "User provided an ImPlot3DProp which cannot be set from ImU32* value!");
-    }
-
-    // Set a property from a float* array (per-index sizes).
-    void SetProp(ImPlot3DProp prop, float* v) {
-        switch (prop) {
-            case ImPlot3DProp_MarkerSizes: MarkerSizes = v; return;
-            default: break;
-        }
-        IM_ASSERT(0 && "User provided an ImPlot3DProp which cannot be set from float* value!");
-    }
-
-    // Set a property from an ImVec4 value.
-    void SetProp(ImPlot3DProp prop, const ImVec4& v) {
-        switch (prop) {
-            case ImPlot3DProp_LineColor: LineColor = v; return;
-            case ImPlot3DProp_FillColor: FillColor = v; return;
-            case ImPlot3DProp_MarkerLineColor: MarkerLineColor = v; return;
-            case ImPlot3DProp_MarkerFillColor: MarkerFillColor = v; return;
-            default: break;
-        }
-        IM_ASSERT(0 && "User provided an ImPlot3DProp which cannot be set from ImVec4 value!");
-    }
-};
-
-//-----------------------------------------------------------------------------
-// [SECTION] Callbacks
-//-----------------------------------------------------------------------------
-
-// Callback signature for axis tick label formatter.
-// Given a numeric #value, format it into #buff with maximum #size characters.
-// Optionally use #user_data for context. Return the number of characters written (excluding null terminator)
-typedef int (*ImPlot3DFormatter)(double value, char* buff, int size, void* user_data);
-
-// Callback signature for axis transform
-typedef double (*ImPlot3DTransform)(double value, void* user_data);
-
 namespace ImPlot3D {
 
 //-----------------------------------------------------------------------------
 // [SECTION] Context
 //-----------------------------------------------------------------------------
 
-// Creates a new ImPlot3D context. Call this after ImGui::CreateContext
+// Creates a new ImPlot3D context. ImPlot3D extends ImPlot, so call this after ImGui::CreateContext and ImPlot::CreateContext
+// (an ImPlot context must exist). Destroy the contexts in reverse order: ImPlot3D, then ImPlot, then ImGui.
 IMPLOT3D_API ImPlot3DContext* CreateContext();
-// Destroys an ImPlot3D context. Call this before ImGui::DestroyContext. nullptr = destroy current context
+// Destroys an ImPlot3D context. Call this before ImPlot::DestroyContext. nullptr = destroy current context
 IMPLOT3D_API void DestroyContext(ImPlot3DContext* ctx = nullptr);
 // Returns the current ImPlot3D context. nullptr if no context has been set
 IMPLOT3D_API ImPlot3DContext* GetCurrentContext();
-// Sets the current ImPlot3D context
+// Sets the current ImPlot3D context. With multiple ImGui contexts, call ImPlot::SetCurrentContext and ImPlot3D::SetCurrentContext together
 IMPLOT3D_API void SetCurrentContext(ImPlot3DContext* ctx);
+
+// Sets the current **ImGui** context. This is ONLY necessary if you are compiling ImPlot3D as a DLL (not recommended) separate from your ImGui
+// compilation. It sets the global variable GImGui, which is not shared across DLL boundaries. See GImGui documentation in imgui.cpp for more details.
+IMPLOT3D_API void SetImGuiContext(ImGuiContext* ctx);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Begin/End Plot
@@ -550,12 +289,12 @@ IMPLOT3D_API void EndPlot(); // Only call if BeginPlot() returns true!
 // Enables an axis or sets the label and/or flags for an existing axis. Leave #label = nullptr for no label
 IMPLOT3D_API void SetupAxis(ImAxis3D axis, const char* label = nullptr, ImPlot3DAxisFlags flags = 0);
 
-// Sets an axis range limits. If ImPlot3DCond_Always is used, the axis limits will be locked.
+// Sets an axis range limits. If ImPlotCond_Always is used, the axis limits will be locked.
 // Note: To invert an axis, use ImPlot3DAxisFlags_Invert with SetupAxis instead of swapping min/max
-IMPLOT3D_API void SetupAxisLimits(ImAxis3D axis, double v_min, double v_max, ImPlot3DCond cond = ImPlot3DCond_Once);
+IMPLOT3D_API void SetupAxisLimits(ImAxis3D axis, double v_min, double v_max, ImPlotCond cond = ImPlotCond_Once);
 
-// Sets the format of numeric axis labels via formatter callback. Given value, write a label into buff. Optionally pass user data
-IMPLOT3D_API void SetupAxisFormat(ImAxis3D axis, ImPlot3DFormatter formatter, void* data = nullptr);
+// Sets the format of numeric axis labels via formatter callback (ImPlotFormatter). Given value, write a label into buff. Optionally pass user data
+IMPLOT3D_API void SetupAxisFormat(ImAxis3D axis, ImPlotFormatter formatter, void* data = nullptr);
 
 // Sets an axis' ticks and optionally the labels. To keep the default ticks, set #keep_default=true
 IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, const double* values, int n_ticks, const char* const labels[] = nullptr, bool keep_default = false);
@@ -564,11 +303,11 @@ IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, const double* values, int n_tick
 IMPLOT3D_API void SetupAxisTicks(ImAxis3D axis, double v_min, double v_max, int n_ticks, const char* const labels[] = nullptr,
                                  bool keep_default = false);
 
-// Sets an axis' scale using built-in options
-IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlot3DScale scale);
+// Sets an axis' scale using built-in options (ImPlotScale_Linear, ImPlotScale_Log10 or ImPlotScale_SymLog; ImPlotScale_Time is not supported on 3D axes)
+IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlotScale scale);
 
-// Sets an axis' scale using user supplied forward and inverse transforms
-IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlot3DTransform forward, ImPlot3DTransform inverse, void* data = nullptr);
+// Sets an axis' scale using user supplied forward and inverse transforms (ImPlotTransform)
+IMPLOT3D_API void SetupAxisScale(ImAxis3D axis, ImPlotTransform forward, ImPlotTransform inverse, void* data = nullptr);
 
 // Sets an axis' limits constraints. The axis will be constrained to never go below #v_min or above #v_max
 IMPLOT3D_API void SetupAxisLimitsConstraints(ImAxis3D axis, double v_min, double v_max);
@@ -580,15 +319,15 @@ IMPLOT3D_API void SetupAxisZoomConstraints(ImAxis3D axis, double zoom_min, doubl
 IMPLOT3D_API void SetupAxes(const char* x_label, const char* y_label, const char* z_label, ImPlot3DAxisFlags x_flags = 0,
                             ImPlot3DAxisFlags y_flags = 0, ImPlot3DAxisFlags z_flags = 0);
 
-// Sets the X/Y/Z axes range limits. If ImPlot3DCond_Always is used, the axes limits will be locked (shorthand for three calls to SetupAxisLimits)
+// Sets the X/Y/Z axes range limits. If ImPlotCond_Always is used, the axes limits will be locked (shorthand for three calls to SetupAxisLimits)
 IMPLOT3D_API void SetupAxesLimits(double x_min, double x_max, double y_min, double y_max, double z_min, double z_max,
-                                  ImPlot3DCond cond = ImPlot3DCond_Once);
+                                  ImPlotCond cond = ImPlotCond_Once);
 
-// Sets the plot box rotation given the elevation and azimuth angles in degrees. If ImPlot3DCond_Always is used, the rotation will be locked
-IMPLOT3D_API void SetupBoxRotation(double elevation, double azimuth, bool animate = false, ImPlot3DCond cond = ImPlot3DCond_Once);
+// Sets the plot box rotation given the elevation and azimuth angles in degrees. If ImPlotCond_Always is used, the rotation will be locked
+IMPLOT3D_API void SetupBoxRotation(double elevation, double azimuth, bool animate = false, ImPlotCond cond = ImPlotCond_Once);
 
-// Sets the plot box rotation given a quaternion. If ImPlot3DCond_Always is used, the rotation will be locked
-IMPLOT3D_API void SetupBoxRotation(ImPlot3DQuat rotation, bool animate = false, ImPlot3DCond cond = ImPlot3DCond_Once);
+// Sets the plot box rotation given a quaternion. If ImPlotCond_Always is used, the rotation will be locked
+IMPLOT3D_API void SetupBoxRotation(ImPlot3DQuat rotation, bool animate = false, ImPlotCond cond = ImPlotCond_Once);
 
 // Sets the plot box initial rotation given the elevation and azimuth angles in degrees. The initial rotation is the rotation the plot goes back to
 // when a left mouse button double click happens
@@ -602,7 +341,7 @@ IMPLOT3D_API void SetupBoxInitialRotation(ImPlot3DQuat rotation);
 IMPLOT3D_API void SetupBoxScale(double x, double y, double z);
 
 // Sets up the plot legend location and flags
-IMPLOT3D_API void SetupLegend(ImPlot3DLocation location, ImPlot3DLegendFlags flags = 0);
+IMPLOT3D_API void SetupLegend(ImPlotLocation location, ImPlotLegendFlags flags = 0);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Plot Items
@@ -612,6 +351,11 @@ IMPLOT3D_API void SetupLegend(ImPlot3DLocation location, ImPlot3DLegendFlags fla
 // BeginPlot/EndPlot and after any Setup API calls.
 //
 // The templated functions are explicitly instantiated in implot3d_items.cpp.
+//
+// Every PlotX function takes ImPlot's ImPlotSpec (see implot.h) to override styling, set offset or stride, or pass flags.
+// Its Flags combine the common ImPlotItemFlags (NoLegend, NoFit) with the plotter's ImPlot3DXFlags, e.g.
+//
+//   ImPlot3D::PlotLine("line", xs, ys, zs, count, {ImPlotProp_LineWeight, 2.0f, ImPlotProp_Flags, ImPlot3DLineFlags_Loop});
 // They are not intended to be used generically with custom types. You will get
 // a linker error if you try! All functions support the following scalar types:
 //
@@ -625,7 +369,7 @@ IMPLOT3D_API void SetupLegend(ImPlot3DLocation location, ImPlot3DLegendFlags fla
 //    struct Vector3f { float X, Y, Z; };
 //    ...
 //    Vector3f data[42];
-//    ImPlot3D::PlotLine("line", &data[0].X, &data[0].Y, &data[0].Z, 42, {ImPlot3DProp_Stride, sizeof(Vector2f)});
+//    ImPlot3D::PlotLine("line", &data[0].X, &data[0].Y, &data[0].Z, 42, {ImPlotProp_Stride, sizeof(Vector2f)});
 //
 // 2. If your data is in separate arrays or requires computation, you can copy/transform
 //    it into temporary float or double arrays before plotting.
@@ -634,22 +378,23 @@ IMPLOT3D_API void SetupLegend(ImPlot3DLocation location, ImPlot3DLegendFlags fla
 // if you try plotting extremely large 64-bit integral types. Proceed with caution!
 
 // Plots a scatter plot in 3D. Points are rendered as markers at the specified coordinates
-IMPLOT3D_TMP void PlotScatter(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec = ImPlot3DSpec());
+IMPLOT3D_TMP void PlotScatter(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots a line in 3D. Consecutive points are connected with line segments
-IMPLOT3D_TMP void PlotLine(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec = ImPlot3DSpec());
+IMPLOT3D_TMP void PlotLine(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots triangles in 3D. Every 3 consecutive points define a triangle
-IMPLOT3D_TMP void PlotTriangle(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec = ImPlot3DSpec());
+IMPLOT3D_TMP void PlotTriangle(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots quads in 3D. Every 4 consecutive points define a quadrilateral
-IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlot3DSpec& spec = ImPlot3DSpec());
+IMPLOT3D_TMP void PlotQuad(const char* label_id, const T* xs, const T* ys, const T* zs, int count, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plot the surface defined by a grid of vertices. The grid is defined by the x and y arrays, and the z array contains the height of each vertex. A
 // total of x_count * y_count vertices are expected for each array. Leave #scale_min and #scale_max both at 0 for automatic color scaling, or set them
-// to a predefined range
+// to a predefined range. LineColors uses one color per grid edge: (x_count - 1) * y_count horizontal edges in row order,
+// followed by x_count * (y_count - 1) vertical edges in column order.
 IMPLOT3D_TMP void PlotSurface(const char* label_id, const T* xs, const T* ys, const T* zs, int x_count, int y_count, double scale_min = 0.0,
-                              double scale_max = 0.0, const ImPlot3DSpec& spec = ImPlot3DSpec());
+                              double scale_max = 0.0, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots a 3D mesh given vertex positions as separate coordinate arrays and an index buffer.
 // Triangles are defined by the index buffer (every 3 indices form a triangle).
@@ -662,7 +407,7 @@ IMPLOT3D_TMP void PlotSurface(const char* label_id, const T* xs, const T* ys, co
 //                                       To shade by vertex, map: FillColors[i] = vtx_colors[idxs[i]].
 //   - MarkerFillColors / MarkerLineColors: vtx_count entries, one per unique vertex.
 IMPLOT3D_TMP void PlotMesh(const char* label_id, const T* vtx_xs, const T* vtx_ys, const T* vtx_zs, const unsigned int* idxs, int vtx_count,
-                           int idx_count, const ImPlot3DSpec& spec = ImPlot3DSpec());
+                           int idx_count, const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots a rectangular image in 3D defined by its center and two direction vectors (axes).
 // #center is the center of the rectangle in plot coordinates.
@@ -672,7 +417,7 @@ IMPLOT3D_TMP void PlotMesh(const char* label_id, const T* vtx_xs, const T* vtx_y
 // #tint_col can be used to tint the image.
 IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const ImPlot3DPoint& center, const ImPlot3DPoint& axis_u,
                             const ImPlot3DPoint& axis_v, const ImVec2& uv0 = ImVec2(0, 0), const ImVec2& uv1 = ImVec2(1, 1),
-                            const ImVec4& tint_col = ImVec4(1, 1, 1, 1), const ImPlot3DSpec& spec = ImPlot3DSpec());
+                            const ImVec4& tint_col = ImVec4(1, 1, 1, 1), const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots an image using four arbitrary 3D points that define a quad in space.
 // Each corner (p0 to p3) corresponds to a corner in the image, and #uv0 to #uv3 are the texture coordinates for each.
@@ -682,13 +427,13 @@ IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const Im
 IMPLOT3D_API void PlotImage(const char* label_id, ImTextureRef tex_ref, const ImPlot3DPoint& p0, const ImPlot3DPoint& p1, const ImPlot3DPoint& p2,
                             const ImPlot3DPoint& p3, const ImVec2& uv0 = ImVec2(0, 0), const ImVec2& uv1 = ImVec2(1, 0),
                             const ImVec2& uv2 = ImVec2(1, 1), const ImVec2& uv3 = ImVec2(0, 1), const ImVec4& tint_col = ImVec4(1, 1, 1, 1),
-                            const ImPlot3DSpec& spec = ImPlot3DSpec());
+                            const ImPlotSpec& spec = ImPlotSpec());
 
 // Plots a centered text label at point x,y,z with optional rotation angle (in radians) and pixel offset
 IMPLOT3D_API void PlotText(const char* text, double x, double y, double z, double angle = 0.0, const ImVec2& pix_offset = ImVec2(0, 0));
 
 // Plots a dummy item (can be used to modify legend entry appearance when called after plotting an item, or add a dummy legend entry)
-IMPLOT3D_API void PlotDummy(const char* label_id, const ImPlot3DSpec& spec = ImPlot3DSpec());
+IMPLOT3D_API void PlotDummy(const char* label_id, const ImPlotSpec& spec = ImPlotSpec());
 
 //-----------------------------------------------------------------------------
 // [SECTION] Plot Utils
@@ -728,17 +473,13 @@ IMPLOT3D_API ImDrawList* GetPlotDrawList();
 IMPLOT3D_API ImPlot3DStyle& GetStyle();
 IMPLOT3D_API void SetStyle(const ImPlot3DStyle& style);
 
-// Set color styles
-IMPLOT3D_API void StyleColorsAuto(ImPlot3DStyle* dst = nullptr);    // Set colors with ImGui style
-IMPLOT3D_API void StyleColorsDark(ImPlot3DStyle* dst = nullptr);    // Set colors with dark style
-IMPLOT3D_API void StyleColorsLight(ImPlot3DStyle* dst = nullptr);   // Set colors with light style
-IMPLOT3D_API void StyleColorsClassic(ImPlot3DStyle* dst = nullptr); // Set colors with classic style
+// Read a shared ImPlot style color, resolving automatic colors.
+IMPLOT3D_API ImVec4 GetStyleColorVec4(ImPlotCol idx);
+IMPLOT3D_API ImU32 GetStyleColorU32(ImPlotCol idx);
 
-// Temporarily modify a style color. Don't forget to call PopStyleColor!
-IMPLOT3D_API void PushStyleColor(ImPlot3DCol idx, ImU32 col);
-IMPLOT3D_API void PushStyleColor(ImPlot3DCol idx, const ImVec4& col);
-// Undo temporary style color modification(s). Undo multiple pushes at once by increasing count
-IMPLOT3D_API void PopStyleColor(int count = 1);
+// Reset cached items (including colors and visibility) in all 3D and 2D plots.
+// Call outside plots after ImPlot::ShowColormapSelector returns true.
+IMPLOT3D_API void BustItemCache();
 
 // Temporarily modify a style variable of float type. Don't forget to call PopStyleVar!
 IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, float val);
@@ -749,60 +490,20 @@ IMPLOT3D_API void PushStyleVar(ImPlot3DStyleVar idx, const ImVec2& val);
 // Undo temporary style variable modification(s). Undo multiple pushes at once by increasing count
 IMPLOT3D_API void PopStyleVar(int count = 1);
 
-// Get color
-IMPLOT3D_API ImVec4 GetStyleColorVec4(ImPlot3DCol idx);
-IMPLOT3D_API ImU32 GetStyleColorU32(ImPlot3DCol idx);
-
-// Returns the next marker and advances the marker for the current plot. You need to call this between Begin/EndPlot!
-IMPLOT3D_API ImPlot3DMarker NextMarker();
-
 //-----------------------------------------------------------------------------
-// [SECTION] Colormaps
+// [SECTION] Input Mapping
 //-----------------------------------------------------------------------------
 
-// Item styling is based on colormaps when the relevant ImPlot3DCol_XXX is set to
-// IMPLOT3D_AUTO_COL (default). Several built-in colormaps are available. You can
-// add and then push/pop your own colormaps as well. To permanently set a colormap,
-// modify the Colormap index member of your ImPlot3DStyle.
+// Provides access to the input mapping of the 3D-only actions (rotation). The actions shared with ImPlot (pan, fit, context menu, zoom) are
+// mapped by ImPlot::GetInputMap().
+IMPLOT3D_API ImPlot3DInputMap& GetInputMap();
 
-// Colormap data will be ignored and a custom color will be used if you have done one of the following:
-//     1) Modified an item style color in your ImPlot3DStyle to anything other than IMPLOT3D_AUTO_COL.
+// Default input mapping: rotate = RMB drag, reset rotation = RMB double click. Shared actions (see ImPlot::MapInputDefault): pan = LMB drag,
+// fit = LMB double click, context menu = RMB click, zoom = scroll (or MMB drag).
+IMPLOT3D_API void MapInputDefault(ImPlot3DInputMap* dst = nullptr);
 
-// Add a new colormap. The color data will be copied. The colormap can be used by pushing either the returned index or the
-// string name with PushColormap. The colormap name must be unique and the size must be greater than 1. You will receive
-// an assert otherwise! By default colormaps are considered to be qualitative (i.e. discrete). If you want to create a
-// continuous colormap, set #qual=false. This will treat the colors you provide as keys, and ImPlot3D will build a linearly
-// interpolated lookup table. The memory footprint of this table will be exactly ((size-1)*255+1)*4 bytes.
-
-IMPLOT3D_API ImPlot3DColormap AddColormap(const char* name, const ImVec4* cols, int size, bool qual = true);
-IMPLOT3D_API ImPlot3DColormap AddColormap(const char* name, const ImU32* cols, int size, bool qual = true);
-
-// Returns the number of available colormaps (i.e. the built-in + user-added count)
-IMPLOT3D_API int GetColormapCount();
-// Returns a null terminated string name for a colormap given an index. Returns nullptr if index is invalid
-IMPLOT3D_API const char* GetColormapName(ImPlot3DColormap cmap);
-// Returns an index number for a colormap given a valid string name. Returns -1 if name is invalid
-IMPLOT3D_API ImPlot3DColormap GetColormapIndex(const char* name);
-
-// Temporarily switch to one of the built-in (i.e. ImPlot3DColormap_XXX) or user-added colormaps (i.e. a return value of AddColormap). Don't forget to
-// call PopColormap!
-IMPLOT3D_API void PushColormap(ImPlot3DColormap cmap);
-// Push a colormap by string name. Use built-in names such as "Default", "Deep", "Jet", etc. or a string you provided to AddColormap. Don't forget to
-// call PopColormap!
-IMPLOT3D_API void PushColormap(const char* name);
-// Undo temporary colormap modification(s). Undo multiple pushes at once by increasing count
-IMPLOT3D_API void PopColormap(int count = 1);
-
-// Returns the next color from the current colormap and advances the colormap for the current plot
-// Can also be used with no return value to skip colors if desired. You need to call it between Begin/EndPlot!
-IMPLOT3D_API ImVec4 NextColormapColor();
-
-// Returns the size of a colormap
-IMPLOT3D_API int GetColormapSize(ImPlot3DColormap cmap = IMPLOT3D_AUTO);
-// Returns a color from a colormap given an index >= 0 (modulo will be performed)
-IMPLOT3D_API ImVec4 GetColormapColor(int idx, ImPlot3DColormap cmap = IMPLOT3D_AUTO);
-// Sample a color from the current colormap given t between 0 and 1
-IMPLOT3D_API ImVec4 SampleColormap(float t, ImPlot3DColormap cmap = IMPLOT3D_AUTO);
+// Reversed input mapping: rotate = LMB drag, reset rotation = RMB double click. Use it with ImPlot::MapInputReverse (pan = RMB drag).
+IMPLOT3D_API void MapInputReverse(ImPlot3DInputMap* dst = nullptr);
 
 //-----------------------------------------------------------------------------
 // [SECTION] Demo
@@ -816,10 +517,6 @@ IMPLOT3D_API void ShowAllDemos();
 
 // Shows ImPlot3D style editor block (not a window)
 IMPLOT3D_API void ShowStyleEditor(ImPlot3DStyle* ref = nullptr);
-// Shows ImPlot3D style selector and returns true if selection is changed (not a window)
-IMPLOT3D_API bool ShowStyleSelector(const char* label);
-// Shows ImPlot3D colormap selector and returns true if selection is changed (not a window)
-IMPLOT3D_API bool ShowColormapSelector(const char* label);
 
 // Shows ImPlot3D metrics/debug information window.
 IMPLOT3D_API void ShowMetricsWindow(bool* p_popen = nullptr);
@@ -951,17 +648,10 @@ struct ImPlot3DBox {
 // [SECTION] ImPlot3DRange
 //-----------------------------------------------------------------------------
 
-// ImPlot3DRange: Represents a 1D range with min and max values
-struct ImPlot3DRange {
-    double Min; // Minimum value
-    double Max; // Maximum value
-
-    constexpr ImPlot3DRange() : Min(0.0), Max(0.0) {}
-    constexpr ImPlot3DRange(double min, double max) : Min(min), Max(max) {}
-
-    IMPLOT3D_API void Expand(double value);         // Expand range to include value
-    IMPLOT3D_API bool Contains(double value) const; // Check if value is within range
-    double Size() const { return Max - Min; }       // Get range size
+// An ImPlot range that can grow to include a new value during fitting.
+struct ImPlot3DRange : ImPlotRange {
+    using ImPlotRange::ImPlotRange;
+    IMPLOT3D_API void Expand(double value);
 };
 
 //-----------------------------------------------------------------------------
@@ -1027,31 +717,27 @@ struct ImPlot3DQuat {
 //-----------------------------------------------------------------------------
 
 struct ImPlot3DStyle {
-    // Item style
-    float LineWeight; // Line weight in pixels
-    int Marker;       // Default marker type (ImPlot3DMarker_None)
-    float MarkerSize; // Marker size in pixels (roughly the marker's "radius")
-    float FillAlpha;  // Alpha modifier applied to plot fills
     // Plot style
     ImVec2 PlotDefaultSize; // Default size used when ImVec2(0,0) is passed to BeginPlot
     ImVec2 PlotMinSize;     // Minimum size plot frame can be when shrunk
-    ImVec2 PlotPadding;     // Padding between widget frame and plot area
-    ImVec2 LabelPadding;    // Padding between axes labels, tick labels, and plot edge
     float ViewScaleFactor;  // Scale factor for 3D view
-    // Legend style
-    ImVec2 LegendPadding;      // Legend padding from plot edges
-    ImVec2 LegendInnerPadding; // Legend inner padding from legend edges
-    ImVec2 LegendSpacing;      // Spacing between legend entries
-    // Colors
-    ImVec4 Colors[ImPlot3DCol_COUNT]; // Array of plot colors
-    inline ImVec4 GetColor(ImPlot3DCol idx) const { return Colors[idx]; }
-    inline void SetColor(ImPlot3DCol idx, const ImVec4& col) { Colors[idx] = col; }
-    // Colormap
-    ImPlot3DColormap Colormap; // The current colormap (ImPlot3DColormap_ enum or index from AddColormap)
     // Constructor
     IMPLOT3D_API ImPlot3DStyle();
     ImPlot3DStyle(const ImPlot3DStyle& other) = default;
     ImPlot3DStyle& operator=(const ImPlot3DStyle& other) = default;
+};
+
+//-----------------------------------------------------------------------------
+// [SECTION] ImPlot3DInputMap
+//-----------------------------------------------------------------------------
+
+// Input mapping for the 3D-only actions (rotation). Pan, Fit, Menu, ZoomMod and ZoomRate are shared with 2D plots: use ImPlot::GetInputMap().
+// Default values listed. See also MapInputDefault, MapInputReverse.
+struct ImPlot3DInputMap {
+    ImGuiMouseButton Rotate;      // RMB    rotates the plot when dragged
+    int RotateMod;                // none   optional modifier that must be held for rotating
+    ImGuiMouseButton ResetRotate; // RMB    resets the rotation when double clicked (double click an axis plane to align the view with it)
+    IMPLOT3D_API ImPlot3DInputMap();
 };
 
 //-----------------------------------------------------------------------------
@@ -1126,7 +812,7 @@ IMPLOT3D_DEPRECATED(IMPLOT3D_API ImVec2 GetPlotSize()); // Renamed to GetPlotRec
 // OBSOLETED in v0.4 -> PLANNED REMOVAL in v1.0
 // Use PlotMesh(label_id, vtx_xs, vtx_ys, vtx_zs, idx, vtx_count, idx_count, spec) instead.
 IMPLOT3D_DEPRECATED(IMPLOT3D_API void PlotMesh(const char* label_id, const ImPlot3DPoint* vtx, const unsigned int* idxs, int vtx_count, int idx_count,
-                                               const ImPlot3DSpec& spec = ImPlot3DSpec()));
+                                               const ImPlotSpec& spec = ImPlotSpec()));
 
 } // namespace ImPlot3D
 

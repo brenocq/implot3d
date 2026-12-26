@@ -47,7 +47,8 @@ target_link_libraries(imgui PUBLIC glfw OpenGL::GL)
 FetchContent_Declare(
     implot
     GIT_REPOSITORY "https://github.com/epezent/implot"
-    GIT_TAG "v1.1"
+    # Pin the shared item and axis helpers until ImPlot v1.2 is released.
+    GIT_TAG "bfd1be9a54c6fc9e7250f6e1e160a4e6698df9aa"
     GIT_PROGRESS TRUE
 )
 FetchContent_MakeAvailable(implot)
@@ -70,7 +71,7 @@ set(IMPLOT3D_SOURCE
 )
 add_library(implot3d STATIC ${IMPLOT3D_SOURCE})
 target_include_directories(implot3d PUBLIC ${IMPLOT3D_SOURCE_DIR})
-target_link_libraries(implot3d PUBLIC imgui)
+target_link_libraries(implot3d PUBLIC implot)
 if(IMPLOT3D_STRICT_WARNINGS)
     if(MSVC)
         target_compile_options(implot3d PRIVATE /W4 /WX)
