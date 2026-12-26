@@ -887,7 +887,6 @@ void DemoMarkersAndText() {
     IMGUI_DEMO_MARKER("Plots/Markers and Text");
     static float mk_size = ImPlotSpec().MarkerSize;
     static float mk_weight = ImPlotSpec().LineWeight;
-    const int marker_count = ImPlotMarker_Asterisk + 1; // Circle to Asterisk; Vertical and Horizontal are left out
     ImGui::DragFloat("Marker Size", &mk_size, 0.1f, 2.0f, 10.0f, "%.2f px");
     ImGui::DragFloat("Marker Weight", &mk_weight, 0.05f, 0.5f, 3.0f, "%.2f px");
 
@@ -895,16 +894,16 @@ void DemoMarkersAndText() {
 
         ImPlot3D::SetupAxes(nullptr, nullptr, nullptr, ImPlot3DAxisFlags_NoDecorations, ImPlot3DAxisFlags_NoDecorations,
                             ImPlot3DAxisFlags_NoDecorations);
-        ImPlot3D::SetupAxesLimits(-0.5, 1.5, -0.5, 1.5, 0, marker_count + 1);
+        ImPlot3D::SetupAxesLimits(-0.5, 1.5, -0.5, 1.5, 0, ImPlotMarker_COUNT + 1);
 
         float xs[2] = {0, 0};
         float ys[2] = {0, 0};
-        float zs[2] = {marker_count, marker_count + 1};
+        float zs[2] = {ImPlotMarker_COUNT, ImPlotMarker_COUNT + 1};
 
         // Filled markers
-        for (int m = 0; m < marker_count; ++m) {
-            xs[1] = xs[0] + ImCos(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
-            ys[1] = ys[0] + ImSin(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
+        for (int m = 0; m < ImPlotMarker_COUNT; ++m) {
+            xs[1] = xs[0] + ImCos(zs[0] / float(ImPlotMarker_COUNT) * 2 * IM_PI) * 0.5f;
+            ys[1] = ys[0] + ImSin(zs[0] / float(ImPlotMarker_COUNT) * 2 * IM_PI) * 0.5f;
 
             ImGui::PushID(m);
             ImPlot3D::PlotLine("##Filled", xs, ys, zs, 2, {ImPlotProp_Marker, m, ImPlotProp_MarkerSize, mk_size, ImPlotProp_LineWeight, mk_weight});
@@ -915,13 +914,13 @@ void DemoMarkersAndText() {
 
         xs[0] = 1;
         ys[0] = 1;
-        zs[0] = marker_count;
+        zs[0] = ImPlotMarker_COUNT;
         zs[1] = zs[0] + 1;
 
         // Open markers
-        for (int m = 0; m < marker_count; ++m) {
-            xs[1] = xs[0] + ImCos(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
-            ys[1] = ys[0] - ImSin(zs[0] / float(marker_count) * 2 * IM_PI) * 0.5f;
+        for (int m = 0; m < ImPlotMarker_COUNT; ++m) {
+            xs[1] = xs[0] + ImCos(zs[0] / float(ImPlotMarker_COUNT) * 2 * IM_PI) * 0.5f;
+            ys[1] = ys[0] - ImSin(zs[0] / float(ImPlotMarker_COUNT) * 2 * IM_PI) * 0.5f;
 
             ImGui::PushID(m);
             ImPlot3D::PlotLine("##Open", xs, ys, zs, 2,
