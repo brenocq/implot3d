@@ -725,6 +725,23 @@ struct ImPlot3DAxis {
     void ApplyFit();
 };
 
+// Snapshot of a single axis drag, shared by the plot and its gizmos.
+struct ImPlot3DGizmoDrag {
+    ImGuiID ID = 0;
+    int Axis = -1;
+    int LastFrame = -1;
+    ImVec2 StartMouse;
+    ImVec2 ScreenAxis;
+    ImPlot3DPoint StartPosition;
+    ImPlot3DPoint Offset; // Plot-space displacement for one full handle length
+    ImPlot3DGizmoFlags Operation = ImPlot3DGizmoFlags_None;
+    ImPlane3D Plane2D = -1;   // View plane at the beginning of the drag
+    ImPlot3DPoint StartScale; // Axis == -1 scales the visible components together
+    ImPlot3DPoint RotationAxis;
+    ImPlot3DPoint StartDirection;
+    ImPlot3DQuat StartRotation;
+};
+
 // Holds plot state information that must persist after EndPlot
 struct ImPlot3DPlot {
     ImGuiID ID;
@@ -752,6 +769,8 @@ struct ImPlot3DPlot {
     int HeldEdgeIdx;                // Index of the edge being held
     int HeldPlaneIdx;               // Index of the plane being held
     ImPlot3DPoint DragRotationAxis; // Axis of rotation for the duration of a drag
+    ImPlot3DGizmoDrag GizmoDrag;
+    ImDrawListSplitter GizmoLayers; // Draw handles after the depth-sorted plot items
     // Fit data
     bool FitThisFrame;
     // Items
@@ -903,6 +922,9 @@ IMPLOT3D_API void AddTextRotated(ImDrawList* draw_list, ImVec2 pos, float angle,
 
 // Gets the current plot from ImPlot3DContext
 IMPLOT3D_API ImPlot3DPlot* GetCurrentPlot();
+
+// Returns the normal axis of the current planar view, or -1 for 3D
+ImPlane3D GetViewPlane(const ImPlot3DPlot& plot);
 
 // Busts the cache for every plot in the current context
 IMPLOT3D_API void BustPlotCache();
